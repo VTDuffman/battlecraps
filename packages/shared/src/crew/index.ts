@@ -1,5 +1,5 @@
 // =============================================================================
-// CREW INDEX — Barrel export for all 30 crew implementations
+// CREW INDEX — Barrel export for all 52 crew implementations (31–52: FB-043)
 // packages/shared/src/crew/index.ts
 // =============================================================================
 
@@ -53,3 +53,33 @@ export { mirror }           from './mirror.js';
 export { bookkeeper }       from './bookkeeper.js';
 export { pressureCooker }   from './pressureCooker.js';
 export { contrarian }       from './contrarian.js';
+
+// ── FB-043: the rail crew (IDs 31–52) ───────────────────────────────────────
+// Neighbours
+export { wingman }          from './wingman.js';
+export { hypeMan }          from './hypeMan.js';
+export { roadie }           from './roadie.js';
+export { understudy }       from './understudy.js';
+export { bodyguard }        from './bodyguard.js';
+export { middleChild }      from './middleChild.js';
+// Converters
+export { fence }            from './fence.js';
+export { alchemist }        from './alchemist.js';
+export { arsonist }         from './arsonist.js';
+export { loanShark, collectLoanSharkDebts, LOAN_SHARK_INTEREST } from './loanShark.js';
+export type { LoanSharkCollection } from './loanShark.js';
+// Scaling
+export { collector }        from './collector.js';
+export { apprentice, APPRENTICE_GRADUATES_AT } from './apprentice.js';
+export { streaker }         from './streaker.js';
+export { cannibal, feedCannibal, isEdible } from './cannibal.js';
+// Rail shape
+export { loner }            from './loner.js';
+export { unionRep, unionMembers } from './unionRep.js';
+export { anchor }           from './anchor.js';
+export { palindrome, isPalindromeRail } from './palindrome.js';
+// Rule-breakers
+export { ringleader }       from './ringleader.js';
+export { insomniac }        from './insomniac.js';
+export { martyr }           from './martyr.js';
+export { scapegoat }        from './scapegoat.js';

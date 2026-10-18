@@ -13,8 +13,8 @@
 // Scheduled frequency: 33% (every third roll).
 // =============================================================================
 
-import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
-import { runCrew } from './rail.js';
+import type { CrewMember, ExecuteResult, RailView, RollDiceFn, TurnContext } from '../types.js';
+import { blankTicks, runCrew } from './rail.js';
 
 const ADDITIVE_MULT = 0.25;  // 0.25× the current marker's max bet
 
@@ -27,8 +27,12 @@ export const bookkeeper: CrewMember = {
   visualId:         'bookkeeper',
   rarity:           'Starter',
 
-  trigger(ctx: TurnContext): boolean {
-    return ctx.shooterRollCount % 3 === 0;
+  trigger(ctx: TurnContext, rail: RailView): boolean {
+    // FB-043: with The Insomniac on the rail a blank counts as two rolls —
+    // fire if either count lands on a multiple of 3.
+    const ticks = blankTicks(ctx, rail);
+    for (let k = 0; k < ticks; k++) if ((ctx.shooterRollCount + k) % 3 === 0) return true;
+    return false;
   },
 
   apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {

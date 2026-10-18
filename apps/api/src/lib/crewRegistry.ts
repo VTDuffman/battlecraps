@@ -11,84 +11,16 @@
 // cascade runs with the correct per-roll/per-shooter counters.
 // =============================================================================
 
-import type { CrewMember } from '@battlecraps/shared';
-import {
-  lefty,
-  physicsProfessor,
-  mechanic,
-  mathlete,
-  floorWalker,
-  regular,
-  bigSpender,
-  shark,
-  whale,
-  nervousIntern,
-  hypeTrainHolly,
-  drunkUncle,
-  mimic,
-  oldPro,
-  luckyCharm,
-  // Starter 15 (IDs 16–30)
-  lookout,
-  aceMcgee,
-  closeCall,
-  momentum,
-  echo,
-  silverLining,
-  oddCouple,
-  evenKeel,
-  doorman,
-  grinder,
-  handicapper,
-  mirror,
-  bookkeeper,
-  pressureCooker,
-  contrarian,
-} from '@battlecraps/shared';
-
-// ---------------------------------------------------------------------------
-// Registry Map — keyed by CrewMember.id
-// ---------------------------------------------------------------------------
+import type { CrewMember, CrewMemory } from '@battlecraps/shared';
+import { allCrewTemplates } from '@battlecraps/shared';
 
 /**
- * All 30 crew members, keyed by their numeric ID.
- * IDs 1–15: original crew (require unlock).
- * IDs 16–30: Starter crew (always available).
+ * Every crew member, keyed by their numeric ID.
+ * IDs 1–15: original crew (require unlock). IDs 16–30: Starter crew.
+ * IDs 31–52: FB-043 rail crew — hydratable (dev runs, tests) but not seeded or
+ * drafted until FB-043 Phase 4/6.
  */
-const CREW_REGISTRY = new Map<number, CrewMember>([
-  // Original 15 (IDs 1–15)
-  [lefty.id,            lefty],
-  [physicsProfessor.id, physicsProfessor],
-  [mechanic.id,         mechanic],
-  [mathlete.id,         mathlete],
-  [floorWalker.id,      floorWalker],
-  [regular.id,          regular],
-  [bigSpender.id,       bigSpender],
-  [shark.id,            shark],
-  [whale.id,            whale],
-  [nervousIntern.id,    nervousIntern],
-  [hypeTrainHolly.id,   hypeTrainHolly],
-  [drunkUncle.id,       drunkUncle],
-  [mimic.id,            mimic],
-  [oldPro.id,           oldPro],
-  [luckyCharm.id,       luckyCharm],
-  // Starter 15 (IDs 16–30)
-  [lookout.id,          lookout],
-  [aceMcgee.id,         aceMcgee],
-  [closeCall.id,        closeCall],
-  [momentum.id,         momentum],
-  [echo.id,             echo],
-  [silverLining.id,     silverLining],
-  [oddCouple.id,        oddCouple],
-  [evenKeel.id,         evenKeel],
-  [doorman.id,          doorman],
-  [grinder.id,          grinder],
-  [handicapper.id,      handicapper],
-  [mirror.id,           mirror],
-  [bookkeeper.id,       bookkeeper],
-  [pressureCooker.id,   pressureCooker],
-  [contrarian.id,       contrarian],
-]);
+const CREW_REGISTRY = new Map<number, CrewMember>(allCrewTemplates().map((m) => [m.id, m]));
 
 // ---------------------------------------------------------------------------
 // Hydration helper
@@ -103,7 +35,7 @@ const CREW_REGISTRY = new Map<number, CrewMember>([
  *
  * @throws If the crewId is not found in the registry (data integrity error).
  */
-export function hydrateCrewMember(crewId: number, cooldownState: number): CrewMember {
+export function hydrateCrewMember(crewId: number, cooldownState: number, memory?: CrewMemory): CrewMember {
   const template = CREW_REGISTRY.get(crewId);
   if (template === undefined) {
     throw new Error(`crewRegistry: unknown crew ID ${crewId}. Is this crew registered?`);
@@ -112,6 +44,8 @@ export function hydrateCrewMember(crewId: number, cooldownState: number): CrewMe
   // Object.assign preserves the execute() method reference cleanly.
   return Object.assign(Object.create(Object.getPrototypeOf(template)) as CrewMember, template, {
     cooldownState,
+    // FB-043: the crew member's own state (absent = empty).
+    ...(memory !== undefined && Object.keys(memory).length > 0 ? { memory } : {}),
   });
 }
 

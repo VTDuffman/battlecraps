@@ -15,6 +15,9 @@ export {
   getSlotsAfterBossComp,
   getBossPayoffCents,
   pickEntryCharmSlot,
+  guardedSlots,
+  charmCandidates,
+  blankTicksForSlots,
   getBossMinBet,
   getBaseHypeTick,
   STREAK_BASE_TICK,
@@ -60,6 +63,12 @@ export type {
   RailView,
   RailSlotView,
   RailFireView,
+  FireGains,
+  CopyOptions,
+  CrewMemory,
+  SlotEffect,
+  RollTally,
+  TallyResult,
   ExecuteResult,
   CrewMember,
   GameState,
@@ -83,11 +92,18 @@ export {
 } from './crapsEngine.js';
 
 // Clockwise Cascade sequencing engine
-export type { CascadeEvent, CascadeResult } from './cascade.js';
+export type { CascadeEvent, CascadeResult, CascadeOptions } from './cascade.js';
 export { resolveCascade } from './cascade.js';
 
 // The rail (FB-043) — the trigger / apply split + what a crew member sees of the rail
-export { runCrew, SOLO_RAIL, buildRailView } from './crew/rail.js';
+export {
+  runCrew, SOLO_RAIL, buildRailView, applySlotEffects,
+  crewCash, hasWin, gainsBetween, scaleGains, memNum, memList, blankTicks, onRail, leftFires, cashSoFar,
+  MAX_FIRES_PER_ROLL, MAX_COPY_DEPTH,
+} from './crew/rail.js';
+export type { StoredSlotLike } from './crew/rail.js';
+export * from './crew/ids.js';
+export { getCrewTemplate, allCrewTemplates, isDraftableOnFloor } from './crew/registry.js';
 
 // Floor progression, narrative config, and transition framework
 export type { TransitionType, CelebrationSnapshot, FloorConfig, FloorAtmosphere, FloorId } from './floors.js';
@@ -109,7 +125,14 @@ export {
   evenKeel, doorman, grinder,
   handicapper, mirror,
   bookkeeper, pressureCooker, contrarian,
+  // FB-043 rail crew (IDs 31–52) — engine only until they're seeded
+  wingman, hypeMan, roadie, understudy, bodyguard, middleChild,
+  fence, alchemist, arsonist, loanShark, collectLoanSharkDebts, LOAN_SHARK_INTEREST,
+  collector, apprentice, APPRENTICE_GRADUATES_AT, streaker, cannibal, feedCannibal, isEdible,
+  loner, unionRep, unionMembers, anchor, palindrome, isPalindromeRail,
+  ringleader, insomniac, martyr, scapegoat,
 } from './crew/index.js';
+export type { LoanSharkCollection } from './crew/index.js';
 // Developer Mode (FB-028) — scenario model + presets
 export type { DevScenario, DevRunState, DevScenarioPoint } from './devScenario.js';
 export {

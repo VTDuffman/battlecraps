@@ -90,8 +90,8 @@ Numbers are **starting values for the sim**, not final. Hire cost = `RARITY_COST
 
 | ID | Crew | Type | Rarity | From | Rule |
 |---|---|---|---|---|---|
-| 45 | **The Loner** 🐺 | WILDCARD | Epic | F4 | **×1.5 per empty slot** on wins. Empty slots include Board Seat / Cargo Hold's — the comps that add room *feed* them. (Ceiling: sim, §13.) |
-| 46 | **The Union Rep** ✊ | HYPE | Starter | F1 | **+0.15 Hype for each crew member who shares a type** with someone else on the rail (one pair = +0.3). Every roll. |
+| 45 | **The Loner** 🐺 | WILDCARD | Epic | F4 | **×1.5 per empty slot** on wins. Empty slots include Board Seat / Cargo Hold's — the comps that add room *feed* them. (The rail tops out at 5 slots, so one crew member + four empties = ×5.06; cap: sim, §13.) |
+| 46 | **The Union Rep** ✊ | HYPE | Starter | F1 | **+0.05 Hype for each crew member who shares a type** with someone else on the rail (one pair = +0.10). Every roll. *(Cut from +0.15 in Phase 2 — it fires every roll, so it compounds over a shooter.)* |
 | 47 | **The Anchor** ⚓ | TABLE | Rare | F2 | **Rightmost slot only:** if **every other slot fired** this roll (no empties), **double this roll's crew cash**. |
 | 48 | **The Palindrome** 🔄 | WILDCARD | Epic | F4 | If the rail's types **read the same both ways** (empty counts as its own type — HYPE · PAYOUT · *Palindrome* · PAYOUT · HYPE, or empty · DICE · *Palindrome* · DICE · empty), **×2** on wins. |
 
@@ -136,6 +136,20 @@ Tier = when its pieces can first be drafted (§5.6). The number of secret entrie
 - **The Commander:** Hype builds bleed; the Fence and the Arsonist convert Hype before it decays.
 - **Sarge:** the Insomniac's trap.
 - **The Architect:** stacked rooms test whether a build survives everything at once.
+
+### 4.1 Rules settled in the engine (Phase 2)
+
+- **The Roadie** never retriggers a DICE crew member (a second re-roll would undo a save) or another retrigger crew member.
+- **Never copied** (`UNCOPYABLE_IDS`): the Martyr (a copy would save the shooter with nobody leaving), the Apprentice, the Cannibal, the Ringleader, the Bodyguard, the Insomniac, the Scapegoat.
+- **Never forced by the Ringleader** (`UNFORCED_IDS`, plus every DICE crew member): saves (Lefty, Floor Walker, Lucky Charm, Mathlete, Martyr), copiers / retriggers (Mimic, Roadie, Understudy, Middle Child), passives (Mechanic, Old Pro, Bodyguard, Insomniac, Scapegoat, Apprentice) and rail-shape rules (Loner, Union Rep, Anchor, Palindrome). Only crew whose own trigger *doesn't* hold are forced.
+- **Inedible** (the Cannibal): anything not plain cash / Hype / multiplier — DICE crew, the lists above, and crew whose power is their memory (Collector, Streaker, Arsonist, Loan Shark).
+- **Copies** never spend the copier (except the Mimic's KI-085 rule) and never write anyone's memory or rail; a part-copy (the Middle Child's 50%) carries only the numbers.
+- **A copy runs from the copier's seat** — its trigger sees the copier's neighbours (the Mimic's existing behaviour).
+- **The Bodyguard** guards regardless of their own state; the Bodyguards themselves can be charmed; if every filled slot is guarded, Le Prix charms anyone. **The Scapegoat** beats the Bodyguard (if there's a goat, it's the goat).
+- **The blackout** benches the crew instead of emptying their seats (behaviour for the classic crew unchanged — no fires, cooldowns frozen).
+- **The Insomniac** doubles blanks for the shooter's roll count, the blank streak (the Pressure Cooker), Sarge's clock (his fight and his Architect room) and the Bookkeeper; a Poseidon-blocked come-out still counts once. Benched (charmed / dark), they don't count.
+- **The Martyr's blank** keeps every bet up (a 7 isn't a hardway number) and cancels any stake refund already made that roll.
+- **Memory** is integers only (cents, hundredths, counts): Collector `hundredths`, Apprentice `of` / `count`, Streaker `streak`, Arsonist `burn` (hundredths), Loan Shark `debt` (cents), Cannibal `eaten` (IDs), and `boost` (percent, the Martyr's neighbours).
 
 ## 7. Engine changes (smallest first)
 
@@ -271,7 +285,7 @@ The new crew are built in the shared engine **before** they appear anywhere a pl
 - metrics: clear rate per floor and whole-run, **variance** and **ceiling** (p95 peak bankroll), how often each combo is assembled and on which floor, rounds bought per pub.
 
 **Questions the sim answers before anything ships:**
-1. **The Loner's ceiling** — ×1.5 per empty slot (×11 with one crew member on 7 slots): cap it, change the rate, or count only the base 5 slots?
+1. **The Loner's ceiling** — ×1.5 per empty slot (the rail is at most 5 slots, so ×5.06 with one crew member): cap it or change the rate?
 2. **Ringleader + Collector** (+ Roadie) — the likeliest runaway: does it break the game only late, and how hard?
 3. **Buy Another Round's price** — does 1×, ×2 each round stop over-rolling without making it useless? At the opening pub?
 4. **Early pieces don't break anything:** Floors 1–3 synergy builds stay near the mixed baseline.

@@ -1,0 +1,42 @@
+// =============================================================================
+// CREW: THE RINGLEADER (FB-043 — Rule-breakers)
+// packages/shared/src/crew/ringleader.ts
+//
+// Category:  WILDCARD · Legendary · Floor 6+
+// Ability:   On a Point Hit, every crew member fires, whatever their trigger.
+//            "EVERYBODY UP!"
+// Cooldown:  none
+//
+// The forcing lives in resolveCascade (any seat, left or right of them): a
+// forcible crew member whose own trigger doesn't hold runs their `apply` anyway
+// (event `forced`). Never forced: DICE crew, saves, copiers / retriggers,
+// passives and rail-shape rules (`UNFORCED_IDS`). The Ringleader's own fire is
+// the call — a signal, no turn change.
+// =============================================================================
+
+import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
+import { RINGLEADER_ID } from './ids.js';
+
+export const ringleader: CrewMember = {
+  id:               RINGLEADER_ID,
+  name:             'The Ringleader',
+  abilityCategory:  'WILDCARD',
+  cooldownType:     'none',
+  cooldownState:    0,
+  visualId:         'ringleader',
+  rarity:           'Legendary',
+  minFloor:         6,
+
+  trigger(ctx: TurnContext): boolean {
+    return ctx.rollResult === 'POINT_HIT';
+  },
+
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
+    return { context: ctx, newCooldown: 0, signal: 'EVERYBODY_UP' };
+  },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+};

@@ -131,11 +131,15 @@ export function enterRoom(
  *   TIDAL_SURGE       advances one stage on every come-out resolution.
  *   DISABLE_CREW      re-picked by the roll handler (returned unchanged here).
  */
-export function advanceRuleCounter(rule: BossRuleType, params: BossRuleParams, current: number, result: RollResult): number {
+export function advanceRuleCounter(
+  rule: BossRuleType, params: BossRuleParams, current: number, result: RollResult,
+  /** FB-043: counts a blank is worth (2 with The Insomniac). */
+  blankTicks = 1,
+): number {
   const resolves = result === 'NATURAL' || result === 'CRAPS_OUT' || result === 'POINT_HIT' || result === 'SEVEN_OUT';
   switch (rule) {
     case 'DOUBLE_TIME':
-      return result === 'NO_RESOLUTION' ? current + 1 : 0;
+      return result === 'NO_RESOLUTION' ? current + blankTicks : 0;
     case 'CROSS_CALIBRATION':
       if (result === 'NATURAL' || result === 'POINT_HIT') return Math.min(4, current + 1);
       if (result === 'CRAPS_OUT' || result === 'SEVEN_OUT') return Math.max(0, current - 1);

@@ -50,8 +50,9 @@ function randomCtx(rand: () => number): TurnContext {
 // ---------------------------------------------------------------------------
 
 describe('trigger / apply split — every crew member', () => {
-  it('all 30 crew define trigger and apply', () => {
-    expect(ALL_CREW).toHaveLength(30);
+  it('all 52 crew define trigger and apply', () => {
+    expect(ALL_CREW).toHaveLength(52);
+    expect(ALL_CREW.map((m) => m.id)).toEqual(Array.from({ length: 52 }, (_, i) => i + 1));
     for (const m of ALL_CREW) {
       expect(typeof m.trigger, m.name).toBe('function');
       expect(typeof m.apply, m.name).toBe('function');
@@ -83,9 +84,9 @@ describe('trigger / apply split — every crew member', () => {
     }
   });
 
-  it('the passive crew (Mechanic, Mimic, Old Pro) never trigger', () => {
+  it('the passive crew never trigger', () => {
     const rand = lcg(5);
-    for (const m of [crew.mechanic, crew.mimic, crew.oldPro]) {
+    for (const m of [crew.mechanic, crew.mimic, crew.oldPro, crew.bodyguard, crew.apprentice, crew.insomniac, crew.scapegoat]) {
       for (let n = 0; n < 50; n++) expect(m.trigger!(randomCtx(rand), SOLO_RAIL)).toBe(false);
     }
   });

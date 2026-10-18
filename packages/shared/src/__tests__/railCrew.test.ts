@@ -1,0 +1,485 @@
+// =============================================================================
+// FB-043 Phase 2 — the rail crew (IDs 31–52) and the rules of the rail
+// =============================================================================
+
+import { describe, it, expect } from 'vitest';
+import { resolveCascade } from '../cascade.js';
+import { applySlotEffects, runCrew } from '../crew/rail.js';
+import { collectLoanSharkDebts } from '../crew/loanShark.js';
+import { feedCannibal } from '../crew/cannibal.js';
+import { isDraftableOnFloor, getCrewTemplate } from '../crew/registry.js';
+import { charmCandidates, guardedSlots, blankTicksForSlots, pickEntryCharmSlot } from '../config.js';
+import { advanceRuleCounter } from '../convergence.js';
+import { disableCrewHooks } from '../bossRules/disableCrew.js';
+import * as crew from '../crew/index.js';
+import type { BossRuleParams } from '../config.js';
+import type { CrewMember, CrewMemory, TurnContext } from '../types.js';
+import { makeCtx, makeBets, neverCalledRng } from './helpers.js';
+
+// $1,000 target → crew cash base $100 (10,000 cents): 0.3× = 3,000, 0.65× = 6,500.
+const TARGET = 100_000;
+const BASE   = 10_000;
+
+/** A Point Hit on 6 with a winning Pass Line (so multiplier crew apply). */
+function pointHit(over: Partial<TurnContext> = {}): TurnContext {
+  return makeCtx({
+    rollResult: 'POINT_HIT', activePoint: 6, dice: [4, 2], diceTotal: 6,
+    basePassLinePayout: 1000, markerTargetCents: TARGET, ...over,
+  });
+}
+const sevenOut = (over: Partial<TurnContext> = {}): TurnContext => makeCtx({
+  rollResult: 'SEVEN_OUT', activePoint: 6, dice: [3, 4], diceTotal: 7, shooters: 4,
+  bets: makeBets({ passLine: 1000 }), markerTargetCents: TARGET, ...over,
+});
+const blank = (over: Partial<TurnContext> = {}): TurnContext => makeCtx({
+  rollResult: 'NO_RESOLUTION', activePoint: 6, dice: [5, 3], diceTotal: 8, markerTargetCents: TARGET, ...over,
+});
+const withMemory = (m: CrewMember, memory: CrewMemory): CrewMember => ({ ...m, memory });
+const ids = (r: ReturnType<typeof resolveCascade>): number[] => r.events.map((e) => e.crewId);
+
+// ---------------------------------------------------------------------------
+// Neighbours
+// ---------------------------------------------------------------------------
+
+describe('The Wingman / The Hype Man', () => {
+  it('the Wingman pays when the crew to their left adds Hype', () => {
+    const r = resolveCascade([crew.hypeTrainHolly, crew.wingman], pointHit(), neverCalledRng);
+    expect(ids(r)).toEqual([crew.hypeTrainHolly.id, crew.wingman.id]);
+    expect(r.finalContext.additives).toBe(0.3 * BASE);
+    expect(r.events[1]!.causeSlot).toBe(0);
+  });
+
+  it('the Wingman ignores cash on their left, and an empty slot breaks the link', () => {
+    expect(ids(resolveCascade([crew.shark, crew.wingman], pointHit(), neverCalledRng))).toEqual([crew.shark.id]);
+    expect(ids(resolveCascade([crew.hypeTrainHolly, null, crew.wingman], pointHit(), neverCalledRng)))
+      .toEqual([crew.hypeTrainHolly.id]);
+  });
+
+  it('the Hype Man adds Hype when the crew to their left adds cash', () => {
+    const r = resolveCascade([crew.shark, crew.hypeMan], pointHit({ hype: 1 }), neverCalledRng);
+    expect(r.finalContext.hype).toBeCloseTo(1.2);
+    expect(r.events[1]!.causeSlot).toBe(0);
+  });
+
+  it('the Feedback Loop: Holly → Wingman → Hype Man → Wingman, every link caused by the last', () => {
+    const r = resolveCascade([crew.hypeTrainHolly, crew.wingman, crew.hypeMan, crew.wingman], pointHit({ hype: 1 }), neverCalledRng);
+    expect(r.events.map((e) => e.causeSlot)).toEqual([undefined, 0, 1, 2]);
+    expect(r.finalContext.additives).toBe(2 * 0.3 * BASE);
+    expect(r.finalContext.hype).toBeCloseTo(1 + 0.25 + 0.2);
+  });
+});
+
+describe('The Roadie', () => {
+  it('fires the crew to their left again', () => {
+    const r = resolveCascade([crew.hypeTrainHolly, crew.roadie], pointHit({ hype: 1 }), neverCalledRng);
+    expect(r.finalContext.hype).toBeCloseTo(1.5);
+    expect(r.events[1]).toMatchObject({ crewId: crew.roadie.id, causeSlot: 0, copyOfSlot: 0 });
+  });
+
+  it('never retriggers a DICE crew member or another retrigger crew member', () => {
+    const lefty = resolveCascade([crew.lefty, crew.roadie], sevenOut(), () => [4, 4]);
+    expect(ids(lefty)).toEqual([crew.lefty.id]);
+    const twoRoadies = resolveCascade([crew.hypeTrainHolly, crew.roadie, crew.roadie], pointHit(), neverCalledRng);
+    expect(ids(twoRoadies)).toEqual([crew.hypeTrainHolly.id, crew.roadie.id]);
+  });
+
+  it('does nothing when the left neighbour did not fire', () => {
+    expect(ids(resolveCascade([crew.hypeTrainHolly, crew.roadie], blank(), neverCalledRng))).toEqual([]);
+  });
+});
+
+describe('The Understudy', () => {
+  it('copies the crew to their right first', () => {
+    const r = resolveCascade([crew.understudy, crew.hypeTrainHolly], pointHit({ hype: 1 }), neverCalledRng);
+    expect(ids(r)).toEqual([crew.understudy.id, crew.hypeTrainHolly.id]);
+    expect(r.events[0]!.copyOfSlot).toBe(1);
+    expect(r.finalContext.hype).toBeCloseTo(1.5);
+  });
+
+  it("can't copy the Martyr (a copy would save the shooter with nobody leaving)", () => {
+    const r = resolveCascade([crew.understudy, crew.martyr], sevenOut(), neverCalledRng);
+    expect(ids(r)).toEqual([crew.martyr.id]);
+    expect(r.slotEffects).toContainEqual({ slot: 1, becomes: null });
+  });
+
+  it('a chain of copies stops at the copy depth and the per-roll cap', () => {
+    const slots = [crew.understudy, crew.understudy, crew.understudy, crew.understudy, crew.hypeTrainHolly];
+    const r = resolveCascade(slots, pointHit({ hype: 1 }), neverCalledRng);
+    // Holly's ability runs at most 3 times in one roll, however the copies stack.
+    expect(r.finalContext.hype).toBeLessThanOrEqual(1 + 3 * 0.25 + 1e-9);
+    expect(r.finalContext.hype).toBeGreaterThan(1.25);
+  });
+});
+
+describe('The Middle Child', () => {
+  it('half of each neighbour, numbers only', () => {
+    const r = resolveCascade([crew.hypeTrainHolly, crew.middleChild, crew.shark], pointHit({ hype: 1 }), neverCalledRng);
+    // Holly 0.25 + half 0.125 · Shark 6,500 + half 3,250 → 3,300 (to the dollar).
+    expect(r.finalContext.hype).toBeCloseTo(1.375);
+    expect(r.finalContext.additives).toBe(6500 + 3300);
+    expect(r.events[1]).toMatchObject({ crewId: crew.middleChild.id, copyOfSlot: 0, copyOfSlots: [0, 2] });
+  });
+
+  it('needs a neighbour on both sides', () => {
+    expect(ids(resolveCascade([crew.hypeTrainHolly, crew.middleChild], pointHit(), neverCalledRng)))
+      .toEqual([crew.hypeTrainHolly.id]);
+  });
+});
+
+describe('The Bodyguard', () => {
+  it('guards the seats beside them', () => {
+    const slots = [{ crewId: 8 }, { crewId: crew.bodyguard.id }, { crewId: 11 }, { crewId: 9 }, null];
+    expect([...guardedSlots(slots, 5)].sort()).toEqual([0, 2]);
+  });
+
+  it('Le Prix charms someone else — the Bodyguards themselves are fair game', () => {
+    expect(charmCandidates([{ crewId: 8 }, { crewId: crew.bodyguard.id }, { crewId: 11 }, { crewId: 9 }], 4)).toEqual([1, 3]);
+    expect(charmCandidates([{ crewId: 8 }, { crewId: crew.bodyguard.id }], 2)).toEqual([1]);
+    expect(charmCandidates([{ crewId: crew.bodyguard.id }, { crewId: 8 }, { crewId: crew.bodyguard.id }], 3)).toEqual([0, 2]);
+    // Nobody unguarded at all (two Bodyguards guarding each other) → anyone.
+    expect(charmCandidates([{ crewId: crew.bodyguard.id }, { crewId: crew.bodyguard.id }], 2)).toEqual([0, 1]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Converters
+// ---------------------------------------------------------------------------
+
+describe('The Fence', () => {
+  it('cashes out Hype above 2.0×', () => {
+    const r = resolveCascade([crew.fence], blank({ hype: 3 }), neverCalledRng);
+    expect(r.finalContext.hype).toBe(2);
+    expect(r.finalContext.additives).toBe(2 * BASE);   // 1.0× of Hype → 0.2 per 0.1× = 2× max bet
+  });
+
+  it('leaves Hype at or under 2.0× alone', () => {
+    expect(ids(resolveCascade([crew.fence], blank({ hype: 2 }), neverCalledRng))).toEqual([]);
+  });
+});
+
+describe('The Alchemist', () => {
+  it('turns the crew cash before them into a multiplier', () => {
+    const r = resolveCascade([crew.shark, crew.alchemist], pointHit(), neverCalledRng);
+    expect(r.finalContext.additives).toBe(0);
+    expect(r.finalContext.multipliers).toEqual([1.065]);   // 6,500 / 10,000 × 0.1
+  });
+
+  it('does nothing without crew cash before them', () => {
+    expect(ids(resolveCascade([crew.alchemist, crew.shark], pointHit(), neverCalledRng))).toEqual([crew.shark.id]);
+  });
+});
+
+describe('The Arsonist', () => {
+  it('a 7-out burns the Hype into a stored multiplier; the next win spends it', () => {
+    const burn = resolveCascade([crew.arsonist], sevenOut({ hype: 3 }), neverCalledRng);
+    expect(burn.events[0]).toMatchObject({ crewId: crew.arsonist.id, signal: 'BURN' });
+    const stored = burn.updatedCrewSlots[0]!;
+    expect(stored.memory).toEqual({ burn: 200 });            // 1 + (3 − 1) ÷ 2 = ×2.00
+
+    const win = resolveCascade([stored], pointHit(), neverCalledRng);
+    expect(win.finalContext.multipliers).toEqual([2]);
+    expect(win.updatedCrewSlots[0]!.memory).toEqual({});
+  });
+
+  it('a bigger burn replaces a smaller one, not the other way round', () => {
+    const r = resolveCascade([withMemory(crew.arsonist, { burn: 300 })], sevenOut({ hype: 2 }), neverCalledRng);
+    expect(r.updatedCrewSlots[0]!.memory).toEqual({ burn: 300 });
+  });
+
+  it('nothing stored, nothing on a win', () => {
+    expect(ids(resolveCascade([crew.arsonist], pointHit(), neverCalledRng))).toEqual([]);
+  });
+});
+
+describe('The Loan Shark', () => {
+  const comeOut = (): TurnContext => makeCtx({ rollResult: 'POINT_SET', activePoint: null, dice: [4, 2], diceTotal: 6, markerTargetCents: TARGET });
+
+  it('lends 1.5× max bet on every come-out and remembers the debt', () => {
+    const first = resolveCascade([crew.loanShark], comeOut(), neverCalledRng);
+    expect(first.finalContext.additives).toBe(15_000);
+    expect(first.updatedCrewSlots[0]!.memory).toEqual({ debt: 15_000 });
+    const second = resolveCascade([first.updatedCrewSlots[0]!], comeOut(), neverCalledRng);
+    expect(second.updatedCrewSlots[0]!.memory).toEqual({ debt: 30_000 });
+  });
+
+  it('collects debt × 1.5 at the clear', () => {
+    const r = collectLoanSharkDebts([{ crewId: crew.loanShark.id, cooldownState: 0, memory: { debt: 15_000 } }, null], 100_000);
+    expect(r.bankrollCents).toBe(100_000 - 22_500);
+    expect(r.slots[0]).toEqual({ crewId: crew.loanShark.id, cooldownState: 0, memory: {} });
+    expect(r.collections).toEqual([{ slot: 0, owedCents: 22_500, paidCents: 22_500, left: false }]);
+  });
+
+  it("takes what's there and leaves when you can't pay", () => {
+    const r = collectLoanSharkDebts([{ crewId: crew.loanShark.id, cooldownState: 0, memory: { debt: 15_000 } }], 10_000);
+    expect(r.bankrollCents).toBe(0);
+    expect(r.slots[0]).toBeNull();
+    expect(r.collections[0]).toMatchObject({ paidCents: 10_000, left: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Scaling
+// ---------------------------------------------------------------------------
+
+describe('The Collector', () => {
+  it("counts the other crew's fires after the roll and pays ×(1 + stored) on wins", () => {
+    const first = resolveCascade([crew.hypeTrainHolly, crew.shark, crew.collector], pointHit(), neverCalledRng);
+    expect(first.finalContext.multipliers).toEqual([]);                 // nothing stored yet
+    expect(first.updatedCrewSlots[2]!.memory).toEqual({ hundredths: 2 });
+    const next = resolveCascade([crew.hypeTrainHolly, crew.shark, first.updatedCrewSlots[2]!], pointHit(), neverCalledRng);
+    expect(next.finalContext.multipliers).toEqual([1.02]);
+    // Their own fire doesn't count.
+    expect(next.updatedCrewSlots[2]!.memory).toEqual({ hundredths: 4 });
+  });
+});
+
+describe('The Apprentice', () => {
+  it('graduates into the crew to their left after 15 of their fires', () => {
+    let slots: (CrewMember | null)[] = [crew.shark, crew.apprentice];
+    let last: ReturnType<typeof resolveCascade> | null = null;
+    for (let n = 0; n < 15; n++) {
+      last = resolveCascade(slots, pointHit(), neverCalledRng);
+      slots = last.updatedCrewSlots;
+      if (n < 14) expect(last.slotEffects).toEqual([]);
+    }
+    expect(last!.slotEffects).toEqual([{ slot: 1, becomes: crew.shark.id }]);
+    expect(slots[1]!.memory).toEqual({});
+  });
+
+  it('a different crew member on the left starts the count again', () => {
+    const studying = withMemory(crew.apprentice, { of: crew.shark.id, count: 14 });
+    const r = resolveCascade([crew.hypeTrainHolly, studying], pointHit(), neverCalledRng);
+    expect(r.slotEffects).toEqual([]);
+    expect(r.updatedCrewSlots[1]!.memory).toEqual({ of: crew.hypeTrainHolly.id, count: 1 });
+  });
+});
+
+describe('The Streaker', () => {
+  it('builds on busy rolls, pays on wins, resets on a quiet roll', () => {
+    const busy = resolveCascade([crew.hypeTrainHolly, crew.shark, crew.whale, crew.streaker], pointHit(), neverCalledRng);
+    const s1 = busy.updatedCrewSlots[3]!;
+    expect(s1.memory).toEqual({ streak: 1 });
+    const win = resolveCascade([crew.hypeTrainHolly, crew.shark, crew.whale, s1], pointHit(), neverCalledRng);
+    expect(win.finalContext.multipliers).toEqual([1.2, 1.1]);
+    const quiet = resolveCascade([null, null, null, win.updatedCrewSlots[3]!], blank(), neverCalledRng);
+    expect(quiet.updatedCrewSlots[3]!.memory).toEqual({ streak: 0 });
+  });
+});
+
+describe('The Cannibal', () => {
+  it('carries what they ate at ×1.5', () => {
+    const fed = withMemory(crew.cannibal, { eaten: [crew.shark.id] });
+    const r = resolveCascade([fed], pointHit(), neverCalledRng);
+    expect(r.finalContext.additives).toBe(9800);   // 6,500 × 1.5 = 9,750 → to the dollar
+  });
+
+  it('eats the crew to their right at a pub — never a DICE crew member', () => {
+    const slots = [{ crewId: crew.cannibal.id, cooldownState: 0 }, { crewId: crew.shark.id, cooldownState: 0 }];
+    const ok = feedCannibal(slots, 0, 5);
+    expect(ok).toMatchObject({ ok: true, eatenCrewId: crew.shark.id });
+    if (ok.ok) {
+      expect(ok.slots[1]).toBeNull();
+      expect(ok.slots[0]!.memory).toEqual({ eaten: [crew.shark.id] });
+    }
+    expect(feedCannibal([{ crewId: crew.cannibal.id, cooldownState: 0 }, { crewId: crew.lefty.id, cooldownState: 0 }], 0, 5).ok).toBe(false);
+    expect(feedCannibal([{ crewId: crew.cannibal.id, cooldownState: 0 }, null], 0, 5).ok).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Rail shape
+// ---------------------------------------------------------------------------
+
+describe('The Loner', () => {
+  it('×1.5 per empty slot on a win', () => {
+    const r = resolveCascade([crew.loner, null, null, null, null], pointHit(), neverCalledRng);
+    expect(r.finalContext.multipliers).toEqual([5.0625]);
+  });
+  it('a full rail gives nothing', () => {
+    const r = resolveCascade([crew.loner, crew.lookout, crew.lookout, crew.lookout, crew.lookout], pointHit({ dice: [1, 5], diceTotal: 6 }), neverCalledRng);
+    expect(ids(r)).toEqual([]);
+  });
+});
+
+describe('The Union Rep', () => {
+  it('+0.05 Hype for each crew member who shares a type, every roll', () => {
+    const r = resolveCascade([crew.unionRep, crew.hypeTrainHolly, crew.shark, crew.whale], blank({ hype: 1 }), neverCalledRng);
+    expect(r.finalContext.hype).toBeCloseTo(1.2);   // 2 HYPE + 2 PAYOUT = 4 members
+  });
+});
+
+describe('The Anchor', () => {
+  it('rightmost, every other slot fired, no empties → doubles the crew cash', () => {
+    const r = resolveCascade([crew.shark, crew.hypeTrainHolly, crew.anchor], pointHit({ unlockedSlots: 3 }), neverCalledRng);
+    expect(r.finalContext.additives).toBe(2 * 6500);
+  });
+  it('not when a slot is empty or someone sat still', () => {
+    expect(resolveCascade([crew.shark, null, crew.anchor], pointHit({ unlockedSlots: 3 }), neverCalledRng).finalContext.additives).toBe(6500);
+    expect(resolveCascade([crew.shark, crew.regular, crew.anchor], pointHit({ unlockedSlots: 3 }), neverCalledRng).finalContext.additives).toBe(6500);
+  });
+});
+
+describe('The Palindrome', () => {
+  it('×2 on a win when the types read the same both ways', () => {
+    const r = resolveCascade([crew.shark, crew.palindrome, crew.regular], pointHit({ unlockedSlots: 3 }), neverCalledRng);
+    expect(r.finalContext.multipliers).toEqual([2]);
+    const empties = resolveCascade([null, crew.palindrome, null], pointHit({ unlockedSlots: 3 }), neverCalledRng);
+    expect(empties.finalContext.multipliers).toEqual([2]);
+  });
+  it('nothing when it does not', () => {
+    expect(resolveCascade([crew.shark, crew.palindrome, crew.hypeTrainHolly], pointHit({ unlockedSlots: 3 }), neverCalledRng)
+      .finalContext.multipliers).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Rule-breakers
+// ---------------------------------------------------------------------------
+
+describe('The Ringleader', () => {
+  it('on a Point Hit, forces every forcible crew member — not DICE crew', () => {
+    // The Regular only fires on a Natural; the Lookout is DICE (and no 6 shows).
+    const r = resolveCascade([crew.regular, crew.ringleader, crew.lookout], pointHit({ dice: [4, 2] }), neverCalledRng);
+    expect(r.events.map((e) => [e.crewId, e.forced ?? false, e.signal ?? null])).toEqual([
+      [crew.regular.id, true, null],
+      [crew.ringleader.id, false, 'EVERYBODY_UP'],
+    ]);
+    expect(r.finalContext.additives).toBe(0.4 * BASE);
+  });
+  it('nothing forced on any other roll', () => {
+    expect(ids(resolveCascade([crew.regular, crew.ringleader], blank(), neverCalledRng))).toEqual([]);
+  });
+});
+
+describe('The Insomniac', () => {
+  it('a blank counts twice for the Bookkeeper and the Pressure Cooker', () => {
+    // Bookkeeper: roll count 2 — alone it waits for 3; with the Insomniac the blank covers 2 and 3.
+    expect(ids(resolveCascade([crew.bookkeeper], blank({ shooterRollCount: 2 }), neverCalledRng))).toEqual([]);
+    expect(ids(resolveCascade([crew.insomniac, crew.bookkeeper], blank({ shooterRollCount: 2 }), neverCalledRng)))
+      .toEqual([crew.bookkeeper.id]);
+    // Pressure Cooker: 3 blanks before this one — the 4th and 5th with the Insomniac.
+    expect(ids(resolveCascade([crew.pressureCooker], blank({ pointPhaseBlankStreak: 3 }), neverCalledRng))).toEqual([]);
+    expect(ids(resolveCascade([crew.insomniac, crew.pressureCooker], blank({ pointPhaseBlankStreak: 3 }), neverCalledRng)))
+      .toEqual([crew.pressureCooker.id]);
+  });
+  it('the server counters: 2 with an Insomniac on the active rail, not benched', () => {
+    expect(blankTicksForSlots([{ crewId: 8 }, { crewId: crew.insomniac.id }], 5)).toBe(2);
+    expect(blankTicksForSlots([{ crewId: 8 }, { crewId: crew.insomniac.id }], 5, new Set([1]))).toBe(1);
+    expect(blankTicksForSlots([{ crewId: 8 }, null, null, { crewId: crew.insomniac.id }], 3)).toBe(1);
+    const sarge = { rule: 'DOUBLE_TIME' } as BossRuleParams;
+    expect(advanceRuleCounter('DOUBLE_TIME', sarge, 3, 'NO_RESOLUTION', 2)).toBe(5);
+    expect(advanceRuleCounter('DOUBLE_TIME', sarge, 3, 'NO_RESOLUTION')).toBe(4);
+  });
+});
+
+describe('The Martyr', () => {
+  it('turns a 7-out into a blank, leaves, and boosts the neighbours', () => {
+    const r = resolveCascade([crew.shark, crew.martyr, crew.hypeTrainHolly], sevenOut(), neverCalledRng);
+    expect(r.finalContext.rollResult).toBe('NO_RESOLUTION');
+    expect(r.finalContext.flags.martyrSaved).toBe(true);
+    expect(r.finalContext.resolvedBets.passLine).toBe(1000);   // the Pass Line stays up
+    expect(r.slotEffects).toEqual([{ slot: 1, becomes: null }, { slot: 0, boostPct: 25 }, { slot: 2, boostPct: 25 }]);
+    const after = applySlotEffects(
+      [{ crewId: crew.shark.id, cooldownState: 0 }, { crewId: crew.martyr.id, cooldownState: 0 }, { crewId: crew.hypeTrainHolly.id, cooldownState: 0 }],
+      r.slotEffects,
+    );
+    expect(after).toEqual([
+      { crewId: crew.shark.id, cooldownState: 0, memory: { boost: 25 } },
+      null,
+      { crewId: crew.hypeTrainHolly.id, cooldownState: 0, memory: { boost: 25 } },
+    ]);
+  });
+
+  it('a boosted crew member fires 25% stronger', () => {
+    const r = resolveCascade([withMemory(crew.shark, { boost: 25 })], pointHit(), neverCalledRng);
+    expect(r.finalContext.additives).toBe(8100);   // 6,500 × 1.25 = 8,125 → to the dollar
+  });
+});
+
+describe('The Scapegoat', () => {
+  it('Le Prix always charms the Scapegoat', () => {
+    const slots = [{ crewId: 8 }, { crewId: crew.scapegoat.id }, { crewId: 11 }];
+    expect(charmCandidates(slots, 3)).toEqual([1]);
+    expect(pickEntryCharmSlot(slots, 3, () => 0)).toBe(1);
+  });
+
+  it('is paid hazard pay while benched — charmed or blacked out — and keeps the seat', () => {
+    const charmed = resolveCascade(
+      [crew.scapegoat, crew.shark], pointHit(), neverCalledRng,
+      disableCrewHooks, { rule: 'DISABLE_CREW' } as BossRuleParams, { bossPointHits: 0, markerIndex: 8 },
+    );
+    expect(charmed.events[0]).toMatchObject({ crewId: crew.scapegoat.id, signal: 'HAZARD_PAY', benched: true });
+    expect(charmed.finalContext.additives).toBe(5000 + 6500);
+
+    const dark = resolveCascade([crew.scapegoat, crew.shark], pointHit(), neverCalledRng, undefined, undefined, undefined,
+      { benchedSlots: new Set([0, 1]) });
+    expect(ids(dark)).toEqual([crew.scapegoat.id]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The rules of the rail
+// ---------------------------------------------------------------------------
+
+describe('rules of the rail', () => {
+  it('a benched seat still blocks: the Wingman beside a charmed Holly gets nothing', () => {
+    const r = resolveCascade([crew.hypeTrainHolly, crew.wingman], pointHit(), neverCalledRng, undefined, undefined, undefined,
+      { benchedSlots: new Set([0]) });
+    expect(ids(r)).toEqual([]);
+    expect(r.updatedCrewSlots[0]).toBe(crew.hypeTrainHolly);   // untouched
+  });
+
+  it("one ability runs at most 3 times in a roll, however it's copied", () => {
+    const greedy: CrewMember = {
+      id: 990, name: 'Greedy', abilityCategory: 'WILDCARD', cooldownType: 'none', cooldownState: 0,
+      visualId: 'g', rarity: 'Starter',
+      trigger: () => true,
+      apply(ctx, rd, rail) {
+        let c = ctx;
+        for (let k = 0; k < 5; k++) c = rail.copy(rail.slotIndex - 1, c, rd, { force: true })?.context ?? c;
+        return { context: c, newCooldown: 0 };
+      },
+      execute(ctx, rd) { return runCrew(this, ctx, rd); },
+    };
+    const r = resolveCascade([crew.hypeTrainHolly, greedy], pointHit({ hype: 1 }), neverCalledRng);
+    expect(r.finalContext.hype).toBeCloseTo(1 + 3 * 0.25);
+  });
+
+  it('copies never write the copier\'s memory', () => {
+    // The Mimic copying the Loan Shark lends again but books no debt on itself.
+    const comeOut = makeCtx({ rollResult: 'POINT_SET', activePoint: null, dice: [4, 2], diceTotal: 6, markerTargetCents: TARGET });
+    const r = resolveCascade([crew.loanShark, crew.mimic], comeOut, neverCalledRng);
+    expect(r.finalContext.additives).toBe(30_000);
+    expect(r.updatedCrewSlots[1]!.memory).toBeUndefined();
+    expect(r.updatedCrewSlots[0]!.memory).toEqual({ debt: 15_000 });
+  });
+
+  it('the classic crew produce no slot effects', () => {
+    const r = resolveCascade([crew.shark, crew.whale, crew.mimic], pointHit(), neverCalledRng);
+    expect(r.slotEffects).toEqual([]);
+  });
+
+  it('applySlotEffects: leave, become, boost — a boost on an emptied slot is dropped', () => {
+    const out = applySlotEffects(
+      [{ crewId: 1, cooldownState: 1 }, { crewId: 2, cooldownState: 0, memory: { count: 3 } }],
+      [{ slot: 1, becomes: 8 }, { slot: 0, becomes: null }, { slot: 0, boostPct: 25 }],
+    );
+    expect(out).toEqual([null, { crewId: 8, cooldownState: 0 }]);
+  });
+});
+
+describe('minFloor — the breaking pieces arrive late', () => {
+  it('honours each crew member\'s first floor', () => {
+    expect(isDraftableOnFloor(crew.ringleader.id, 5)).toBe(false);
+    expect(isDraftableOnFloor(crew.ringleader.id, 6)).toBe(true);
+    expect(isDraftableOnFloor(crew.loner.id, 3)).toBe(false);
+    expect(isDraftableOnFloor(crew.loner.id, 4)).toBe(true);
+    expect(isDraftableOnFloor(crew.wingman.id, 1)).toBe(true);
+    expect(isDraftableOnFloor(crew.hypeTrainHolly.id, 1)).toBe(true);
+    expect(isDraftableOnFloor(999, 1)).toBe(true);
+  });
+
+  it('the registry knows all 52', () => {
+    for (let id = 1; id <= 52; id++) expect(getCrewTemplate(id)?.id).toBe(id);
+  });
+});

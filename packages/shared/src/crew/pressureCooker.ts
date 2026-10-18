@@ -18,8 +18,8 @@
 // 10th, 15th… blank. Any other roll result also resets the streak to 0.
 // =============================================================================
 
-import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
-import { runCrew } from './rail.js';
+import type { CrewMember, ExecuteResult, RailView, RollDiceFn, TurnContext } from '../types.js';
+import { blankTicks, runCrew } from './rail.js';
 
 const HYPE_BOOST    = 0.75;  // FB-041: crew Hype ×1.5 (was 0.5)
 const ADDITIVE_MULT = 0.75;  // 0.75× the current marker's max bet
@@ -33,8 +33,11 @@ export const pressureCooker: CrewMember = {
   visualId:         'pressure_cooker',
   rarity:           'Starter',
 
-  trigger(ctx: TurnContext): boolean {
-    return ctx.rollResult === 'NO_RESOLUTION' && ctx.pointPhaseBlankStreak === 4;
+  trigger(ctx: TurnContext, rail: RailView): boolean {
+    // The 5th blank in a row (4 before it). FB-043: with The Insomniac on the
+    // rail a blank counts twice, so 3 before it is enough.
+    const streak = ctx.pointPhaseBlankStreak;
+    return ctx.rollResult === 'NO_RESOLUTION' && streak < 5 && streak + blankTicks(ctx, rail) >= 5;
   },
 
   apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {

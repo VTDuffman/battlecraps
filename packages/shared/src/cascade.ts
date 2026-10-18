@@ -12,11 +12,29 @@
 // WebSocket (server → client) to drive sequential portrait flash animations.
 // =============================================================================
 
-import type { CrewMember, RollDiceFn, TurnContext } from './types.js';
+import type {
+  CopyOptions,
+  CrewMember,
+  ExecuteResult,
+  RailFireView,
+  RailView,
+  RollDiceFn,
+  SlotEffect,
+  TurnContext,
+} from './types.js';
 import type { BossRuleHooks, BossRuleState } from './bossRules/index.js';
 import type { BossRuleParams } from './config.js';
 import { MIMIC_ID } from './crew/mimic.js';
-import { buildRailView, runCrew } from './crew/rail.js';
+import {
+  buildRailView,
+  gainsBetween,
+  memNum,
+  MAX_COPY_DEPTH,
+  MAX_FIRES_PER_ROLL,
+  runCrew,
+  scaleGains,
+} from './crew/rail.js';
+import { RINGLEADER_ID, UNCOPYABLE_IDS, UNFORCED_IDS } from './crew/ids.js';
 
 // ---------------------------------------------------------------------------
 // CASCADE EVENT — Emitted over WebSocket for each crew trigger
@@ -57,6 +75,14 @@ export interface CascadeEvent {
    * neighbour), from ExecuteResult.causeSlot. Omitted when nothing caused it.
    */
   causeSlot?: number;
+  /** FB-043: when one fire copied several slots (the Middle Child), all of them. */
+  copyOfSlots?: number[];
+  /** FB-043: the Ringleader forced this fire (the crew member's own trigger didn't hold). */
+  forced?: boolean;
+  /** FB-043: a visible moment with no turn change (ExecuteResult.signal). */
+  signal?: string;
+  /** FB-043: the fire was a benched crew member's hook (the Scapegoat's hazard pay). */
+  benched?: boolean;
 
   /**
    * The fields of TurnContext that changed as a result of this crew firing.
@@ -99,6 +125,23 @@ export interface CascadeResult {
    * The original crewSlots array is NOT mutated.
    */
   updatedCrewSlots: (CrewMember | null)[];
+
+  /**
+   * FB-043: rail changes the roll asked for (a crew member leaving, becoming
+   * another, a permanent boost), in order. Apply after the roll with
+   * `applySlotEffects` (they never change this roll). Empty for the classic crew.
+   */
+  slotEffects: SlotEffect[];
+}
+
+/** FB-043: options for a cascade. */
+export interface CascadeOptions {
+  /**
+   * Slots that sit this roll out but keep their seat (the Emissary's blackout).
+   * They don't fire and their cooldowns / memory don't move; their `benched`
+   * hook runs instead. (Le Prix's charmed slot is benched through her hook.)
+   */
+  benchedSlots?: ReadonlySet<number>;
 }
 
 // ---------------------------------------------------------------------------
@@ -198,15 +241,20 @@ export function resolveCascade(
   bossHooks?: BossRuleHooks,
   bossParams?: BossRuleParams,
   bossState?: BossRuleState,
+  options?: CascadeOptions,
 ): CascadeResult {
   const events: CascadeEvent[] = [];
+  // FB-043: the roll's fires with what each added — what crew read of the rail.
+  const fires: RailFireView[] = [];
+  const slotEffects: SlotEffect[] = [];
 
   // Build a mutable copy of the slots array for updated cooldown states.
   const updatedCrewSlots: (CrewMember | null)[] = [...crewSlots];
 
   // Mimic tracking: remember the last crew member who actually fired (and their
   // slot). The Mimic (id=13) runs this crew's ability instead of its own no-op.
-  let lastFiredMember: CrewMember | null = null;
+  // (Assigned inside record(); the cast stops TS narrowing it to null.)
+  let lastFiredMember = null as CrewMember | null;
   let lastFiredSlot = -1;
 
   // FB-043: the rail each slot sees covers the active slots (unlockedSlots).
@@ -217,17 +265,141 @@ export function resolveCascade(
   let ctx = initialCtx;
 
   // Boss hook: DISABLE_CREW (Mme. Le Prix) omits the charmed slot.
-  // (CONVERGENCE has no hook — removed crew are already null in crewSlots.)
   // Default: fire slots 0→(unlockedSlots-1) — respects the slot unlock progression.
   const slotOrder =
     bossHooks?.modifyCascadeOrder?.(crewSlots.length, bossParams!, bossState) ??
     Array.from({ length: initialCtx.unlockedSlots }, (_, i) => i);
 
-  for (const i of slotOrder) {
+  // ── FB-043: benched seats — on the rail, but sitting this roll out ─────────
+  // A seat the boss order skips (Le Prix's charm) or the caller benches (the
+  // Emissary's blackout). They keep their seat: still neighbours, still block.
+  const inOrder = new Set(slotOrder);
+  const benchedList: number[] = [];
+  for (let i = 0; i < railCapacity; i++) {
+    if (crewSlots[i] == null) continue;
+    if (!inOrder.has(i) || options?.benchedSlots?.has(i) === true) benchedList.push(i);
+  }
+  const benched = new Set(benchedList);
+  // Visit in seat order. With nothing benched this is exactly slotOrder.
+  const visit = benchedList.length === 0
+    ? slotOrder
+    : [...new Set([...slotOrder, ...benchedList])].sort((a, b) => a - b);
+
+  // ── FB-043: the rules of the rail ─────────────────────────────────────────
+  // Each slot's ability runs at most MAX_FIRES_PER_ROLL times a roll (its own
+  // fire, copies of it, retriggers); copies nest at most MAX_COPY_DEPTH deep.
+  const fireCount = new Map<number, number>();
+  const bump = (slot: number): void => { fireCount.set(slot, (fireCount.get(slot) ?? 0) + 1); };
+  let depth = 0;
+  // Top-level copies made during the current slot's own fire (for its event).
+  let copySink: number[] = [];
+
+  // The Ringleader: on a Point Hit, every forcible crew member fires.
+  const ringleaderOn = Array.from({ length: railCapacity }, (_, i) => i).some((i) => {
+    const m = crewSlots[i];
+    return m != null && m.id === RINGLEADER_ID && !benched.has(i) && m.cooldownState === 0;
+  });
+
+  /** Runs slot `src`'s ability from seat `seat`; null when nothing happened. */
+  const runFrom = (seat: number, src: number, c: TurnContext, rd: RollDiceFn, opts: CopyOptions): ExecuteResult | null => {
+    if (depth >= MAX_COPY_DEPTH) return null;
+    if (src < 0 || src >= railCapacity) return null;
+    const m = crewSlots[src];
+    if (m == null || benched.has(src) || m.cooldownState > 0) return null;
+    if (UNCOPYABLE_IDS.has(m.id)) return null;
+    if ((fireCount.get(src) ?? 0) >= MAX_FIRES_PER_ROLL) return null;
+    const seatRail = railFor(seat);
+    if (opts.force !== true && m.trigger !== undefined && !m.trigger(c, seatRail)) return null;
+    const topLevel = depth === 0;
+    depth++;
+    let r: ExecuteResult;
+    try {
+      r = m.trigger !== undefined && m.apply !== undefined
+        ? m.apply(c, rd, seatRail)
+        : m.execute(c, rd);
+    } finally {
+      depth--;
+    }
+    if (opts.scale !== undefined && opts.scale !== 1) {
+      r = { ...r, context: scaleGains(c, r.context, opts.scale, opts.scale < 1) };
+    }
+    if (r.context === c && r.signal === undefined) return null;
+    bump(src);
+    if (topLevel) copySink.push(src);
+    return r;
+  };
+
+  /** The rail as seat `seat` sees it right now. */
+  function railFor(seat: number): RailView {
+    const copy: RailView['copy'] = (src, c, rd, opts = {}) => {
+      const r = runFrom(seat, src, c, rd, opts);
+      // A copy never spends the copier, and never writes anyone's memory / rail.
+      return r === null
+        ? null
+        : { context: r.context, newCooldown: 0, ...(r.signal !== undefined ? { signal: r.signal } : {}) };
+    };
+    return buildRailView(crewSlots, railCapacity, seat, [...fires], benchedList, copy);
+  }
+
+  /** Records a fire: the event, the rail's view of it, the Mimic's memory of it. */
+  const record = (
+    i: number, member: CrewMember, prevCtx: TurnContext, result: ExecuteResult,
+    tags: { copied?: readonly number[]; barkCrewId?: number; forced?: boolean; benched?: boolean },
+  ): void => {
+    const delta = computeContextDelta(prevCtx, result.context);
+    const changed = Object.keys(delta).length > 0;
+    if (!changed && result.signal === undefined) return;
+    if (changed && member.id !== MIMIC_ID && tags.benched !== true) {
+      // Only crew that visibly changed the context are eligible to be copied.
+      // Mimic never updates lastFiredMember (prevents chaining between Mimics).
+      lastFiredMember = member;
+      lastFiredSlot   = i;
+    }
+    const copied    = tags.copied ?? [];
+    const firstCopy = copied[0];
+    fires.push({
+      slotIndex:    i,
+      crewId:       member.id,
+      contextDelta: delta,
+      gains:        gainsBetween(prevCtx, result.context),
+      ...(result.causeSlot !== undefined ? { causeSlot: result.causeSlot } : {}),
+      ...(firstCopy !== undefined ? { copyOfSlot: firstCopy } : {}),
+      ...(tags.forced === true ? { forced: true } : {}),
+      ...(result.signal !== undefined ? { signal: result.signal } : {}),
+    });
+    events.push({
+      slotIndex:    i,
+      crewId:       member.id,
+      crewName:     member.name,
+      contextDelta: delta,
+      // Mimic borrows the copied crew's bark so the player hears the right line.
+      ...(tags.barkCrewId !== undefined ? { barkCrewId: tags.barkCrewId } : {}),
+      ...(firstCopy !== undefined ? { copyOfSlot: firstCopy } : {}),
+      ...(copied.length > 1 ? { copyOfSlots: [...copied] } : {}),
+      ...(result.causeSlot !== undefined ? { causeSlot: result.causeSlot } : {}),
+      ...(tags.forced === true ? { forced: true } : {}),
+      ...(result.signal !== undefined ? { signal: result.signal } : {}),
+      ...(tags.benched === true ? { benched: true } : {}),
+    });
+  };
+
+  for (const i of visit) {
     const member = crewSlots[i];
 
     // ── Empty slot (null) or missing index (noUncheckedIndexedAccess) ─────
     if (member == null) continue;
+
+    // ── FB-043: benched — the seat's hook instead of the ability ─────────
+    // Cooldowns and memory don't move.
+    if (benched.has(i)) {
+      if (member.benched !== undefined) {
+        const prevCtx = ctx;
+        const result  = member.benched(ctx, railFor(i));
+        ctx = result.context;
+        record(i, member, prevCtx, result, { benched: true });
+      }
+      continue;
+    }
 
     // ── Crew on cooldown: manage their state, then skip ───────────────────
     if (member.cooldownState > 0) {
@@ -242,46 +414,70 @@ export function resolveCascade(
 
     // ── Snapshot context BEFORE any modification for this slot ──────────
     const prevCtx = ctx;
+    copySink = [];
+    let result: ExecuteResult;
+    let barkCrewId: number | undefined;
+    let forced = false;
+    const copiedMember = member.id === MIMIC_ID ? lastFiredMember : null;
+    const copiedSlot   = lastFiredSlot;
 
-    // ── Mimic: substitute the last-fired crew's ability ──────────────────
-    // If Mimic is in slot i and a prior crew fired, we run the prior crew's
-    // trigger / apply instead of Mimic's no-op — from the Mimic's seat on the
-    // rail. Mimic's own cooldown is still tracked.
-    let effectiveMember: CrewMember = member;
-    if (member.id === MIMIC_ID && lastFiredMember !== null) {
-      effectiveMember = lastFiredMember;
-    }
-
-    // ── Fire the ability ──────────────────────────────────────────────────
-    const rail    = buildRailView(crewSlots, railCapacity, i, [...events]);
-    const result  = runCrew(effectiveMember, ctx, rollDice, rail);
-    ctx           = result.context;
-
-    // Record cooldown — always based on the ACTUAL slot member (not effectiveMember).
-    updatedCrewSlots[i] = { ...member, cooldownState: result.newCooldown } as CrewMember;
-
-    // Build the diff and emit event if anything changed.
-    const delta = computeContextDelta(prevCtx, ctx);
-    if (Object.keys(delta).length > 0) {
-      // Only crew that visibly changed the context are eligible to be copied.
-      // Mimic never updates lastFiredMember (prevents chaining between Mimics).
-      if (member.id !== MIMIC_ID) {
-        lastFiredMember = member;
-        lastFiredSlot   = i;
+    if (copiedMember !== null) {
+      // ── Mimic: run the last-fired crew's ability from the Mimic's seat ──
+      // Mimic's own cooldown takes the copy's (KI-085: a copied save is spent).
+      const r = runFrom(i, copiedSlot, ctx, rollDice, {});
+      result = r === null
+        ? { context: ctx, newCooldown: 0 }
+        : { context: r.context, newCooldown: r.newCooldown, ...(r.signal !== undefined ? { signal: r.signal } : {}) };
+      if (r !== null) barkCrewId = copiedMember.id;
+    } else {
+      const rail = railFor(i);
+      // ── The Ringleader forces a forcible crew member who wouldn't fire ──
+      forced =
+        ringleaderOn &&
+        ctx.rollResult === 'POINT_HIT' &&
+        member.trigger !== undefined && member.apply !== undefined &&
+        member.abilityCategory !== 'DICE' &&
+        !UNFORCED_IDS.has(member.id) &&
+        !member.trigger(ctx, rail);
+      // An own fire is depth 0: copies it makes are top-level (copySink).
+      result = forced && member.apply !== undefined
+        ? member.apply(ctx, rollDice, rail)
+        : runCrew(member, ctx, rollDice, rail);
+      // ── A permanent boost (the Martyr's neighbours) ──────────────────────
+      const boost = memNum(member.memory, 'boost');
+      if (boost !== 0 && result.context !== prevCtx) {
+        result = { ...result, context: scaleGains(prevCtx, result.context, 1 + boost / 100, false) };
       }
-      const copied = member.id === MIMIC_ID && effectiveMember !== member;
-
-      events.push({
-        slotIndex:    i,
-        crewId:       member.id,
-        crewName:     member.name,
-        contextDelta: delta,
-        // Mimic borrows the copied crew's bark so the player hears the right line.
-        ...(copied ? { barkCrewId: effectiveMember.id, copyOfSlot: lastFiredSlot } : {}),
-        ...(result.causeSlot !== undefined ? { causeSlot: result.causeSlot } : {}),
-      });
     }
+    ctx = result.context;
+
+    // Record cooldown — always based on the ACTUAL slot member (not the copied
+    // one); FB-043: memory and rail changes only from the crew member's own fire.
+    const ownFire = copiedMember === null;
+    updatedCrewSlots[i] = {
+      ...member,
+      cooldownState: result.newCooldown,
+      ...(ownFire && result.memory !== undefined ? { memory: result.memory } : {}),
+    } as CrewMember;
+    if (ownFire && result.slotEffects !== undefined) slotEffects.push(...result.slotEffects);
+
+    // The Mimic's copy was counted against the copied slot by runFrom.
+    if (ownFire && (result.context !== prevCtx || result.signal !== undefined)) bump(i);
+    record(i, member, prevCtx, result, {
+      copied: copiedMember !== null ? (barkCrewId !== undefined ? [copiedSlot] : []) : copySink,
+      ...(barkCrewId !== undefined ? { barkCrewId } : {}),
+      ...(forced ? { forced: true } : {}),
+    });
   }
 
-  return { finalContext: ctx, events, updatedCrewSlots };
+  // ── FB-043: the tally — crew who count the roll (Collector, Streaker, …) ──
+  for (let i = 0; i < railCapacity; i++) {
+    const m = updatedCrewSlots[i];
+    if (m == null || benched.has(i) || m.tally === undefined) continue;
+    const t = m.tally(m.memory ?? {}, { fires: [...fires], rail: railFor(i), context: ctx });
+    if (t.memory !== undefined) updatedCrewSlots[i] = { ...m, memory: t.memory } as CrewMember;
+    if (t.slotEffects !== undefined) slotEffects.push(...t.slotEffects);
+  }
+
+  return { finalContext: ctx, events, updatedCrewSlots, slotEffects };
 }

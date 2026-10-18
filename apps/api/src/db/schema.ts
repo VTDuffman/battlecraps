@@ -30,7 +30,7 @@ import {
   serial,
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
-import type { Bets, RunStatus, GamePhase } from '@battlecraps/shared';
+import type { Bets, RunStatus, GamePhase, CrewMemory } from '@battlecraps/shared';
 
 // ---------------------------------------------------------------------------
 // ENUMS (Postgres-native for constraint + readability)
@@ -70,6 +70,12 @@ export interface StoredCrewSlot {
   crewId: number;
   /** Current cooldown counter. 0 = ready; >0 = rolls/shooter remaining. */
   cooldownState: number;
+  /**
+   * FB-043: the crew member's own state that outlives a roll (the Collector's
+   * stored ×, the Loan Shark's debt …). Absent = empty. Kept through reorders;
+   * gone when the crew member leaves the slot.
+   */
+  memory?: CrewMemory;
 }
 
 /**

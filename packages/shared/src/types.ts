@@ -161,6 +161,12 @@ export interface TurnContextFlags {
    */
   naturalBlocked?: boolean;
 
+  /**
+   * FB-043: The Martyr stopped a Seven-Out by leaving the crew — the roll is a
+   * blank (NO_RESOLUTION, every bet stays up) and the shooter lives.
+   */
+  martyrSaved?: boolean;
+
 }
 
 /**
@@ -452,6 +458,58 @@ export interface ExecuteResult {
    * draw the link and the server can detect combos. Omitted when nothing caused it.
    */
   causeSlot?: number;
+
+  /**
+   * FB-043: this crew member's memory after the fire (own fires only — a copy,
+   * retrigger or Cannibal's meal never writes the copier's memory).
+   */
+  memory?: CrewMemory;
+
+  /**
+   * FB-043: a visible moment with no turn change (the Arsonist lighting up, the
+   * Ringleader's call). Emits a cascade event (empty delta) and counts as a fire.
+   */
+  signal?: string;
+
+  /** FB-043: changes to the rail this fire asks for (own fires only). */
+  slotEffects?: readonly SlotEffect[];
+}
+
+/**
+ * FB-043: a change to a slot the engine applies after the roll — a crew member
+ * leaving (`becomes: null`) or turning into another (`becomes: id` — the
+ * Apprentice graduating), or a permanent boost (the Martyr's neighbours).
+ */
+export interface SlotEffect {
+  readonly slot:     number;
+  /** Replace the slot's crew member: a crew ID, or null (they leave). */
+  readonly becomes?: number | null;
+  /** Add to the slot's permanent `memory.boost`, in percent (fires that much stronger). */
+  readonly boostPct?: number;
+}
+
+/**
+ * FB-043: a crew member's own state that outlives a roll (and a marker) — the
+ * Collector's stored ×, the Apprentice's count, the Loan Shark's debt, the
+ * Cannibal's stomach. Persisted in `runs.crew_slots`; gone when they leave.
+ * Numbers are integers (cents, hundredths, counts) — never floats that drift.
+ */
+export type CrewMemory = Readonly<Record<string, number | readonly number[]>>;
+
+/** FB-043: what a crew member's `tally` hook sees after the cascade. */
+export interface RollTally {
+  /** Every fire this roll, in order (own fires, copies, retriggers, forced, signals). */
+  readonly fires:   readonly RailFireView[];
+  /** The rail as this slot sees it at the end of the roll. */
+  readonly rail:    RailView;
+  /** The turn after the cascade. */
+  readonly context: TurnContext;
+}
+
+/** FB-043: the result of a `tally` hook. */
+export interface TallyResult {
+  readonly memory?:      CrewMemory;
+  readonly slotEffects?: readonly SlotEffect[];
 }
 
 // ---------------------------------------------------------------------------
@@ -466,12 +524,38 @@ export interface RailSlotView {
   readonly category: AbilityCategory;
 }
 
+/** What a fire added: Hype, crew cash (additives, cents), multipliers pushed. */
+export interface FireGains {
+  readonly hype:        number;
+  readonly cash:        number;
+  readonly multipliers: number;
+}
+
 /** A crew member that fired earlier this roll (mirrors a CascadeEvent). */
 export interface RailFireView {
   readonly slotIndex:    number;
   readonly crewId:       number;
   readonly contextDelta: Partial<TurnContext>;
+  /** What this fire added (negative when it took away — the Fence, the Alchemist). */
+  readonly gains:        FireGains;
   readonly causeSlot?:   number;
+  /** Set when this fire was a copy / retrigger of another slot's ability. */
+  readonly copyOfSlot?:  number;
+  /** Set when the Ringleader forced it. */
+  readonly forced?:      boolean;
+  readonly signal?:      string;
+}
+
+/** Options for `RailView.copy`. */
+export interface CopyOptions {
+  /**
+   * Scale what the copy adds (Hype, crew cash, multipliers above 1×). Below 1,
+   * only those gains are copied — dice, results, flags and stakes are not
+   * (half a re-roll isn't a thing). Default 1 (a full copy).
+   */
+  readonly scale?: number;
+  /** Skip the copied crew member's trigger (a retrigger: they already fired). */
+  readonly force?: boolean;
 }
 
 /**
@@ -497,6 +581,19 @@ export interface RailView {
   readonly emptySlots: number;
   /** Active slot count (`unlockedSlots`). */
   readonly capacity:   number;
+  /**
+   * Slots that can't act this roll — charmed by Le Prix, blacked out by the
+   * Emissary. They still occupy their seat (still neighbours, still block chains).
+   */
+  readonly benched:    readonly number[];
+  /**
+   * Run another slot's ability from THIS seat (its trigger sees this slot's
+   * neighbours). Enforces the rules of the rail: an empty / benched / spent slot
+   * can't be copied, a crew member's ability runs at most 3 times a roll, copies
+   * nest 3 deep, some crew can't be copied. Returns null when nothing happened.
+   * Only valid inside `apply` during the cascade; `SOLO_RAIL` returns null.
+   */
+  copy(slot: number, ctx: TurnContext, rollDice: RollDiceFn, options?: CopyOptions): ExecuteResult | null;
 }
 
 /**
@@ -561,6 +658,28 @@ export interface CrewMember {
    */
   trigger?(ctx: TurnContext, rail: RailView): boolean;
   apply?(ctx: TurnContext, rollDice: RollDiceFn, rail: RailView): ExecuteResult;
+
+  /** FB-043: own state that outlives a roll (see CrewMemory). Absent = empty. */
+  memory?: CrewMemory;
+
+  /**
+   * FB-043: the first floor (1–9) whose pubs can draft this crew member — the
+   * breaking pieces arrive late. Absent = Floor 1.
+   */
+  readonly minFloor?: number;
+
+  /**
+   * FB-043: runs after the cascade, every roll this crew member is on the active
+   * rail and not benched — counting the roll (the Collector, the Streaker, the
+   * Apprentice). May update memory and change slots.
+   */
+  tally?(memory: CrewMemory, roll: RollTally): TallyResult;
+
+  /**
+   * FB-043: runs instead of the ability when a boss benches this crew member
+   * (charmed / blacked out) — the Scapegoat's hazard pay. Absent = nothing.
+   */
+  benched?(ctx: TurnContext, rail: RailView): ExecuteResult;
 }
 
 // ---------------------------------------------------------------------------

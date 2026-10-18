@@ -33,7 +33,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { runs, crewDefinitions, type StoredPubDraft } from '../db/schema.js';
-import { GAUNTLET, getCrewHireCost, isOpeningPub, isStarterOnlyPub, type CrewRarity } from '@battlecraps/shared';
+import { GAUNTLET, getCrewHireCost, isOpeningPub, isStarterOnlyPub, type CrewRarity, isDraftableOnFloor } from '@battlecraps/shared';
 import { requireClerkAuth } from '../lib/clerkAuth.js';
 import { resolveUserByClerkId } from '../lib/resolveUser.js';
 
@@ -166,10 +166,14 @@ export async function pubDraftPlugin(app: FastifyInstance): Promise<void> {
       // Exclude crew already in the squad from both lists to prevent duplicates.
       const guaranteedCrew = allCrew.filter(c => guaranteedIds.has(c.id) && !occupiedIds.has(c.id));
       const maxRarityTier = getMaxRarityTier(clearedIndex);
+      // FB-043: the breaking pieces arrive late — a crew member's minFloor gates
+      // the pubs before the floor about to be played.
+      const nextFloor     = Math.floor(run.currentMarkerIndex / 3) + 1;
       const poolCrew      = allCrew.filter(
         c =>
           !guaranteedIds.has(c.id) &&
           !occupiedIds.has(c.id) &&
+          isDraftableOnFloor(c.id, nextFloor) &&
           (starterOnly
             ? c.isStarterRoster
             : isAvailable(c.id, c.isStarterRoster) && (RARITY_TIER[c.rarity] ?? 99) <= maxRarityTier),

@@ -25,6 +25,11 @@ import { eq, and, lt } from 'drizzle-orm';
 import {
   resolveRoll,
   resolveCascade,
+  charmCandidates,
+  guardedSlots,
+  blankTicksForSlots,
+  applySlotEffects,
+  collectLoanSharkDebts,
   settleTurn,
   validateOddsBet,
   buildRollReceipt,
@@ -249,6 +254,8 @@ interface WsTurnSettledPayload {
   highestMarkerReached: number;
   /** Sarge's DOUBLE_TIME clock ran out: a blank on the last allowed roll became a SEVEN_OUT. */
   clockExpired?: boolean;
+  /** FB-043: The Martyr turned a Seven-Out into a blank by leaving the crew. */
+  martyrSaved?: boolean;
   /**
    * FB-032: The Foreman's Cut. Present on every roll of a payoff fight.
    * amount = skimmed this roll; total = running Cut (after this roll);
@@ -797,13 +804,33 @@ async function rollHandler(
   // ── FB-039: The Emissary — the crew blackout ──────────────────────────────
   // After a Seven-Out the crew are out of contact for blackoutRolls rolls:
   // they don't fire at all (and their cooldowns don't move).
+  // FB-043: the dark crew are benched, not removed — they keep their seats
+  // (still neighbours), The Bodyguard's neighbours keep firing, and benched
+  // crew's hooks run (The Scapegoat's hazard pay).
   const signalDark = isTransmissionDelay && (run.signalDarkRolls as number) > 0;
+  const darkBench: Set<number> | null = signalDark
+    ? (() => {
+        const guarded = guardedSlots(run.crewSlots, run.unlockedSlots);
+        const bench = new Set<number>();
+        for (let i = 0; i < run.unlockedSlots; i++) {
+          if (run.crewSlots[i] != null && !guarded.has(i)) bench.add(i);
+        }
+        return bench;
+      })()
+    : null;
   const cascadeResult = resolveCascade(
-    signalDark ? crewSlots.map(() => null) : crewSlots,
+    crewSlots,
     preCascadeCtx, rollDice, cascadeHooks, cascadeParams, cascadeState,
+    darkBench !== null ? { benchedSlots: darkBench } : undefined,
   );
   const { finalContext: cascadeContext, events } = cascadeResult;
-  const updatedCrewSlots = signalDark ? crewSlots : cascadeResult.updatedCrewSlots;
+  const updatedCrewSlots = cascadeResult.updatedCrewSlots;
+
+  // FB-043: The Insomniac — a blank counts twice for the roll counters and
+  // Sarge's clock (when they're on the rail and not benched this roll).
+  const benchedThisRoll = new Set<number>(darkBench ?? []);
+  if (ruleOn('DISABLE_CREW')) benchedThisRoll.add(counterOf('DISABLE_CREW'));
+  const rollBlankTicks = blankTicksForSlots(run.crewSlots, run.unlockedSlots, benchedThisRoll);
 
   // ── DOUBLE_TIME (Sarge): the roll clock — FB-030 ─────────────────────────
   // bossPointHits = point-phase rolls already used. If this roll is a blank on
@@ -818,7 +845,7 @@ async function rollHandler(
     isDoubleTime &&
     run.phase === 'POINT_ACTIVE' &&
     cascadeContext.rollResult === 'NO_RESOLUTION' &&
-    counterOf('DOUBLE_TIME') + 1 >= doubleTimeLimit;
+    counterOf('DOUBLE_TIME') + rollBlankTicks >= doubleTimeLimit;
   const finalContext: TurnContext = clockExpired
     ? {
         ...cascadeContext,
@@ -904,14 +931,15 @@ async function rollHandler(
 
   let nextCharmSlot: number | null = null;
   if (isDisableCrewBoss && comesOutResolved) {
-    // Collect filled slot indices within the unlocked range.
-    const filledSlots = crewSlots
-      .slice(0, run.unlockedSlots as number)
-      .map((slot, i) => (slot !== null ? i : -1))
-      .filter((i): i is number => i >= 0);
-    if (filledSlots.length > 0) {
-      const pick = randomBelow(filledSlots.length);
-      nextCharmSlot = filledSlots[pick] ?? 0;
+    // Filled slots within the unlocked range — FB-043: only The Scapegoat when
+    // they're on the rail, never The Bodyguard's neighbours (shared rule).
+    const candidates = charmCandidates(
+      crewSlots.map((m) => (m === null ? null : { crewId: m.id })),
+      run.unlockedSlots as number,
+    );
+    if (candidates.length > 0) {
+      const pick = randomBelow(candidates.length);
+      nextCharmSlot = candidates[pick] ?? 0;
     }
   }
 
@@ -1089,7 +1117,7 @@ async function rollHandler(
   // FB-037: High Tide — a Seven-Out drowns waveShooters (The Covenant cancels it).
   const isWave = tidalParams !== null && tideStage?.effect === 'HIGH_TIDE' && viggedContext.rollResult === 'SEVEN_OUT';
   const sevenOutShooters = isWave ? tidalParams!.waveShooters : 1;
-  const nextState = computeNextState(run, viggedContext, postTideBankroll, incomingBets, hasSeaLegs, isOrbitalDecay, payoffReached, covenantSaved, sevenOutShooters);
+  const nextState = computeNextState(run, viggedContext, postTideBankroll, incomingBets, hasSeaLegs, isOrbitalDecay, payoffReached, covenantSaved, sevenOutShooters, rollBlankTicks);
 
   // ── DISABLE_CREW: override bossPointHits with the newly selected charm slot ─
   // (In The Architect's fight bossPointHits is his Seven-Out count — the charm
@@ -1139,6 +1167,21 @@ async function rollHandler(
   const orbitBleed = bleedsNow ? Math.round((escrowAdjustedState.hype - bledHype) * 10_000) / 10_000 : 0;
   const finalNextState = bleedsNow ? { ...escrowAdjustedState, hype: bledHype } : escrowAdjustedState;
 
+  // ── FB-043: rail changes the roll asked for, and the Loan Shark at the clear ──
+  // Slot effects (a crew member leaving — the Martyr — or becoming another —
+  // the Apprentice — and permanent boosts) apply to the crew as saved. When the
+  // marker clears, every Loan Shark collects debt + 50% from the bankroll (one
+  // that can't be paid takes what's there and leaves).
+  const crewAfterRoll = cascadeResult.slotEffects.length > 0
+    ? toStoredCrewSlots(applySlotEffects(serialiseCrewSlots(updatedCrewSlots, finalNextState.shooters < run.shooters), cascadeResult.slotEffects))
+    : serialiseCrewSlots(updatedCrewSlots, finalNextState.shooters < run.shooters);
+  const loanCollection = finalNextState.currentMarkerIndex > run.currentMarkerIndex
+    ? collectLoanSharkDebts(crewAfterRoll, finalNextState.bankrollCents)
+    : null;
+  const loanCollected = loanCollection !== null && loanCollection.collections.length > 0;
+  const crewSlotsToPersist: StoredCrewSlots = loanCollected ? toStoredCrewSlots(loanCollection.slots) : crewAfterRoll;
+  const bankrollToPersist = loanCollected ? loanCollection.bankrollCents : finalNextState.bankrollCents;
+
   // Settled bankroll for this roll, including escrow paid out on a marker clear.
   const settledBankroll = postTideBankroll + escrowPaidOnClear;
   const bankrollDelta   = settledBankroll - run.bankrollCents;
@@ -1152,7 +1195,7 @@ async function rollHandler(
   let roomAdded: number | null = null;
   if (isConvergenceBoss && !convergenceClears) {
     for (const [rule, r] of rulesInForce) {
-      nextConvergenceState = withRoomCounter(nextConvergenceState, rule, advanceRuleCounter(rule, r.params, r.counter, viggedContext.rollResult));
+      nextConvergenceState = withRoomCounter(nextConvergenceState, rule, advanceRuleCounter(rule, r.params, r.counter, viggedContext.rollResult, rollBlankTicks));
     }
     if (nextCharmSlot !== null) nextConvergenceState = withRoomCounter(nextConvergenceState, 'DISABLE_CREW', nextCharmSlot);
     const roomsAfter = getRoomsInForce(convergenceOrder, finalNextState.bossPointHits);
@@ -1273,6 +1316,13 @@ async function rollHandler(
     );
   }
   // FB-040: a room rebuilt by this roll's Seven-Out.
+  if (loanCollected) {
+    for (const c of loanCollection.collections) {
+      crewCashLines.push(c.left
+        ? { kind: 'loss', text: `The Loan Shark took ${(c.paidCents / 100).toFixed(2)} of ${(c.owedCents / 100).toFixed(2)} owed — and left` }
+        : { kind: 'loss', text: `The Loan Shark collected ${(c.owedCents / 100).toFixed(2)} (debt + 50%)` });
+    }
+  }
   if (roomAdded !== null) {
     crewCashLines.push({ kind: 'loss', text: `ROOM REBUILT — ${GAUNTLET[roomAdded]?.boss?.name ?? 'a boss'}'s rule is now in force too` });
   }
@@ -1333,7 +1383,7 @@ async function rollHandler(
     .set({
       status:             finalNextState.status,
       phase:              finalNextState.phase,
-      bankrollCents:      finalNextState.bankrollCents,
+      bankrollCents:      bankrollToPersist,
       shooters:           finalNextState.shooters,
       currentPoint:       finalNextState.currentPoint,
       hype:                 finalNextState.hype,
@@ -1342,10 +1392,9 @@ async function rollHandler(
       // FB-032: running Cut toward the Payoff; resets when the marker changes.
       bossProgressCents:    hitMarker ? 0 : newBossProgress,
       bets:                 finalNextState.bets,
-      crewSlots:          serialiseCrewSlots(
-                            finalUpdatedCrewSlots,
-                            finalNextState.shooters < run.shooters, // new shooter → reset per_shooter cooldowns
-                          ),
+      // New shooter → per_shooter cooldowns reset (serialiseCrewSlots); FB-043
+      // slot effects and the Loan Shark's collection applied (crewSlotsToPersist).
+      crewSlots:          crewSlotsToPersist,
       mechanicFreeze:        nextMechanicFreeze,
       currentMarkerIndex:    finalNextState.currentMarkerIndex,
       previousRollTotal:     finalNextState.previousRollTotal,
@@ -1479,6 +1528,7 @@ async function rollHandler(
     ...(finalContext.flags.sevenOutBlocked && { originalDice: dice }),
     ...(finalContext.flags.nudgedFrom !== undefined && { nudgedFrom: finalContext.flags.nudgedFrom }),
     ...(finalContext.flags.crapsOutBlocked && { crapsOutBlocked: true }),
+    ...(finalContext.flags.martyrSaved === true && { martyrSaved: true }),
     highestMarkerReached: (hitMarker && !isDevRun)
       ? Math.max(user.highestMarkerReached, newMarkerIndex)
       : user.highestMarkerReached,
@@ -1532,6 +1582,7 @@ async function rollHandler(
       ...(pipTermination && { pipTermination: true as const }),
       ...(crossCalibrationExceptionalBonus > 0 && { exceptionalBonusCents: crossCalibrationExceptionalBonus }),
       ...(finalContext.flags.crapsOutBlocked && { crapsOutBlocked: true as const }),
+      ...(finalContext.flags.martyrSaved === true && { martyrSaved: true as const }),
       ...(finalContext.flags.clockExpired && { clockExpired: true as const }),
       ...(bossCutPayload !== undefined && { bossCut: bossCutPayload }),
       ...(escrowPayload !== undefined && { escrow: escrowPayload }),
@@ -1581,6 +1632,8 @@ function computeNextState(
   covenantSaved:       boolean = false,
   /** FB-037: shooters a Seven-Out costs (The Sovereign's High Tide wave: 2). */
   sevenOutShooters:    number = 1,
+  /** FB-043: counts a blank is worth (2 with The Insomniac on the rail). */
+  blankTicks:          number = 1,
 ): {
   status:               RunRow['status'];
   phase:                RunRow['phase'];
@@ -1656,7 +1709,7 @@ function computeNextState(
     if (isDoubleTime) {
       // Clock ticks on each blank point-phase roll; any other result (a new
       // come-out, point set, or the point resolving) resets it.
-      return result === 'NO_RESOLUTION' ? current + 1 : 0;
+      return result === 'NO_RESOLUTION' ? current + blankTicks : 0;
     }
     return current;
   };
@@ -1953,10 +2006,11 @@ function computeNextState(
         consecutivePointHits:  run.consecutivePointHits, // no change on non-resolving roll
         bossPointHits:         nextBossCounter(effectiveBossPointHits, rollResult, false),
         previousRollTotal:     finalCtx.diceTotal,
-        shooterRollCount:      run.shooterRollCount + 1,
+        // FB-043: a blank counts twice with The Insomniac (blankTicks = 2).
+        shooterRollCount:      run.shooterRollCount + blankTicks,
         // The Pressure Cooker fires on the 5th blank in a row (4 prior blanks);
         // reset the count then so it fires again on blanks 10, 15, …
-        pointPhaseBlankStreak: run.pointPhaseBlankStreak >= 4 ? 0 : run.pointPhaseBlankStreak + 1,
+        pointPhaseBlankStreak: run.pointPhaseBlankStreak + blankTicks >= 5 ? 0 : run.pointPhaseBlankStreak + blankTicks,
       };
     }
   }
@@ -2019,7 +2073,10 @@ function serialiseCrewSlots(
     const cooldown = resetPerShooter && slot.cooldownType === 'per_shooter'
       ? 0
       : slot.cooldownState;
-    return { crewId: slot.id, cooldownState: cooldown };
+    // FB-043: crew memory travels with the slot (omitted when empty).
+    return slot.memory !== undefined && Object.keys(slot.memory).length > 0
+      ? { crewId: slot.id, cooldownState: cooldown, memory: slot.memory }
+      : { crewId: slot.id, cooldownState: cooldown };
   });
 
   // Pad to exactly 5 slots if the array is shorter (shouldn't happen in prod).
@@ -2032,6 +2089,13 @@ function serialiseCrewSlots(
  * Converts StoredCrewSlots from the database into live CrewMember objects
  * (with execute() methods) by looking each crewId up in the registry.
  */
+/** Pads / trims a slot list to the stored 5-slot tuple. */
+function toStoredCrewSlots(slots: readonly (StoredCrewSlot | null | { crewId: number; cooldownState: number; memory?: StoredCrewSlot['memory'] })[]): StoredCrewSlots {
+  const out: (StoredCrewSlot | null)[] = slots.slice(0, 5).map((s) => (s == null ? null : { ...s }));
+  while (out.length < 5) out.push(null);
+  return out as StoredCrewSlots;
+}
+
 function hydrateCrewSlots(stored: StoredCrewSlots): [
   CrewMember | null,
   CrewMember | null,
@@ -2041,6 +2105,6 @@ function hydrateCrewSlots(stored: StoredCrewSlots): [
 ] {
   return stored.map((slot) => {
     if (slot === null) return null;
-    return hydrateCrewMember(slot.crewId, slot.cooldownState);
+    return hydrateCrewMember(slot.crewId, slot.cooldownState, slot.memory);
   }) as [CrewMember | null, CrewMember | null, CrewMember | null, CrewMember | null, CrewMember | null];
 }

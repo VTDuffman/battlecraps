@@ -1,7 +1,7 @@
 # Implementation Manifest: FB-043 Crew Synergies — "The Rail Is the Game"
 
 **Design doc:** `docs/design/fb-043-crew-synergies-design.md`
-**Status:** Phase 1 done locally (2026-10-18).
+**Status:** Phases 1–2 done locally (2026-10-18).
 
 **Rules:**
 - **Local only:** commit each phase locally; **nothing is pushed until Phase 9 is done and Mike signs off on the whole feature**.
@@ -39,6 +39,18 @@
 4. `minFloor` on crew definitions, honoured by the draft.
 5. The 22 crew (IDs 31–52) in shared, unit-tested — **not seeded, not drafted**.
 6. Boss interplay at engine level: Bodyguard / Scapegoat in Le Prix's charm pick and the Emissary blackout (blacked-out crew must still occupy their slot — today the blackout passes empty slots), Insomniac and Sarge's clock (through `ruleOn`).
+
+--- Implemented locally (2026-10-18):
+- **First, two fixes (own commit):** KI-085 — the Mimic is `per_shooter` (option b: a copied save is spent until the next shooter); KI-086 — the Mimic copying the Floor Walker refunded the Pass Line twice (found writing the KI-085 test; the refund now declines once the Pass Line is protected). Golden master moved in exactly one cascade (Floor Walker → Mimic); seeded sim unchanged. That became the Phase 2 baseline.
+- **Types:** `CrewMemory` (integers only), `memory` / `minFloor` / `tally` / `benched` on `CrewMember`; `ExecuteResult.memory / signal / slotEffects`; `SlotEffect` (leave / become / `boostPct`); `FireGains` on each `RailFireView` (+ `copyOfSlot`, `forced`, `signal`); `RailView.benched` + `RailView.copy()`; `TurnContextFlags.martyrSaved`.
+- **The cascade:** an internal fires list with gains (events to the client unchanged for the classic crew); `copy()` from the copier's seat with the caps (3 runs of one ability a roll, copies 3 deep, `UNCOPYABLE_IDS`, empty / benched / spent slots can't be copied); the Ringleader's forcing (Point Hit, forcible crew whose trigger doesn't hold, event `forced`); permanent `boost` on own fires; benched seats (Le Prix's charm or `CascadeOptions.benchedSlots`) keep their seat and run their `benched` hook; signals emit events; the post-cascade `tally`; `CascadeResult.slotEffects`. Visit order is exactly `slotOrder` when nothing is benched.
+- **Shared helpers:** `crew/ids.ts` (IDs + the rule lists), `crew/registry.ts` (lazy — every template, `isDraftableOnFloor`), rail helpers (`crewCash`, `hasWin`, `gainsBetween`, `scaleGains`, `leftFires`, `cashSoFar`, `onRail`, `blankTicks`, `applySlotEffects`, `memNum` / `memList`), config `guardedSlots` / `charmCandidates` (now behind `pickEntryCharmSlot` and the come-out re-charm — same pick and RNG with neither crew member) / `blankTicksForSlots`, `advanceRuleCounter(…, blankTicks)`.
+- **The 22 crew** (IDs 31–52, `crew/*.ts`), each with its starting numbers as named constants for the sim. Bookkeeper + Pressure Cooker read `blankTicks` (identical without the Insomniac). Union Rep cut to +0.05 per member (it fires every roll). Loan Shark: `collectLoanSharkDebts`; Cannibal: `feedCannibal` / `isEdible` (the pub endpoint is Phase 6).
+- **Server (`rolls.ts`):** crew memory serialised / hydrated with the slot (`StoredCrewSlot.memory`; the API registry is now built from the shared one, so all 52 hydrate); the blackout benches (all but the Bodyguard's neighbours) instead of passing empty slots; the come-out charm uses `charmCandidates`; `rollBlankTicks` (the Insomniac, not benched) feeds Sarge's clock, his Architect room, `computeNextState` (shooter roll count, blank streak, the clock counter); slot effects applied to the saved crew; the Loan Sharks collect on a marker clear (receipt lines); `martyrSaved` on the payload. **Draft:** `isDraftableOnFloor` filters the pool by the coming floor.
+- **Not yet visible anywhere:** not seeded, so not drafted and not usable in dev scenarios (those validate against `crew_definitions`) — Phase 4. The client doesn't yet read `slotEffects` / memory (a crew member leaving shows after the next run fetch) — Phases 5–6.
+- **Tests:** shared 530 → 582 (`railCrew.test.ts`: every crew member, the rules of the rail, boss helpers, `minFloor`, the registry); API integration 177 → 187 (`railCrew.test.ts`: memory persists and hydrates, the Loan Shark at the clear (paid / defaulted), the Martyr's save + boosts, the Apprentice's graduation, the blackout with a Bodyguard, the Scapegoat with Le Prix (charm + hazard pay), the Insomniac on Sarge's clock and on the counters).
+- **Proof:** golden master byte-identical to the post-fix baseline; seeded economy sim byte-identical to before FB-043; typecheck + build clean.
+---
 
 🛑 **Gate:** unit tests for every new crew member and rule of the rail; existing behaviour still identical (golden master, seeded sim).
 

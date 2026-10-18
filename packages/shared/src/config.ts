@@ -7,6 +7,7 @@
 // =============================================================================
 
 import type { CrewRarity } from './types.js';
+import { BODYGUARD_ID, INSOMNIAC_ID, SCAPEGOAT_ID } from './crew/ids.js';
 
 // ---------------------------------------------------------------------------
 // Dynamic crew hiring cost (FB-023)
@@ -990,12 +991,64 @@ export function pickEntryCharmSlot(
   unlockedSlots: number,
   randomBelow:   (n: number) => number,
 ): number | null {
-  const filledSlots = crewSlots
+  const candidates = charmCandidates(crewSlots, unlockedSlots);
+  if (candidates.length === 0) return null;
+  return candidates[randomBelow(candidates.length)] ?? null;
+}
+
+/**
+ * FB-043: the slots The Bodyguard protects — the seats next to a Bodyguard on
+ * the active rail. They can't be charmed and keep firing through The
+ * Emissary's blackout.
+ */
+export function guardedSlots(
+  crewSlots:     readonly ({ crewId: number } | null)[],
+  unlockedSlots: number,
+): Set<number> {
+  const guarded = new Set<number>();
+  for (let i = 0; i < unlockedSlots; i++) {
+    if (crewSlots[i]?.crewId !== BODYGUARD_ID) continue;
+    if (i - 1 >= 0 && crewSlots[i - 1] != null) guarded.add(i - 1);
+    if (i + 1 < unlockedSlots && crewSlots[i + 1] != null) guarded.add(i + 1);
+  }
+  return guarded;
+}
+
+/**
+ * The slots Mme. Le Prix may charm (entry and every come-out): every filled
+ * active slot — but FB-043: if The Scapegoat is on the rail, only them; and
+ * never a Bodyguard's neighbour unless nobody else is left. With neither on the
+ * rail this is every filled slot, as before.
+ */
+export function charmCandidates(
+  crewSlots:     readonly ({ crewId: number } | null)[],
+  unlockedSlots: number,
+): number[] {
+  const filled = crewSlots
     .slice(0, unlockedSlots)
     .map((slot, i) => (slot !== null ? i : -1))
     .filter((i) => i >= 0);
-  if (filledSlots.length === 0) return null;
-  return filledSlots[randomBelow(filledSlots.length)] ?? null;
+  const goats = filled.filter((i) => crewSlots[i]?.crewId === SCAPEGOAT_ID);
+  if (goats.length > 0) return goats;
+  const guarded = guardedSlots(crewSlots, unlockedSlots);
+  const open = filled.filter((i) => !guarded.has(i));
+  return open.length > 0 ? open : filled;
+}
+
+/**
+ * FB-043: how many counts a blank roll is worth to the server's counters (the
+ * shooter's roll count, the blank streak, Sarge's clock) — 2 with The Insomniac
+ * on the active rail and not benched, else 1.
+ */
+export function blankTicksForSlots(
+  crewSlots:     readonly ({ crewId: number } | null)[],
+  unlockedSlots: number,
+  benched:       ReadonlySet<number> = new Set(),
+): number {
+  for (let i = 0; i < unlockedSlots; i++) {
+    if (crewSlots[i]?.crewId === INSOMNIAC_ID && !benched.has(i)) return 2;
+  }
+  return 1;
 }
 
 /**

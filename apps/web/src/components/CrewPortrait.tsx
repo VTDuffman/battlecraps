@@ -67,7 +67,7 @@ const ABILITY_DESCRIPTIONS: Record<number, string> = {
   10: 'Adds +0.45× Hype on every Natural.',
   11: 'Adds +0.25× Hype on every Point Hit.',
   12: '33% chance each roll: +0.75× Hype or −0.25× Hype (no Hype floor).',
-  13: 'Copies the ability of the last crew member that fired.',
+  13: 'Copies the ability of the last crew member that fired. Copying a once-per-shooter save uses it up until the next shooter.',
   14: 'Raises the table bet ceiling from 10% to 15% of the marker target.',
   15: 'Adds +1.0× Hype on the first Seven Out per shooter — carried over to give the next shooter a head start.',
   // ── IDs 16–30: Starter roster ──────────────────────────────────────────

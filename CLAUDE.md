@@ -218,7 +218,7 @@ The taper and Hype changes shipped together as Release 2. Validated: reach Floor
 
 **Active development:** FB-043 Crew Synergies — Phase 1 (trigger / apply split, the rail view) done locally; **not pushed until all 9 phases are done** (manifest: `docs/manifests/fb-043-crew-synergies-manifest.md`).
 
-**Open defects:** KI-079 (`settleTurn` float rounding can lose $1 on large bets); KI-085 (the Mimic goes silent for the rest of the run after copying a once-per-shooter save — found in FB-043 Phase 1). All other entries in `docs/testing/known-issues.md` are closed. KI-074–078 were found and fixed in the 2026-10-13 documentation audit (PR #26). KI-013/KI-014 (mobile text size) were fixed 2026-05-21 via an ad hoc font-size sweep.
+**Open defects:** KI-079 (`settleTurn` float rounding can lose $1 on large bets). KI-085 (the Mimic stuck after copying a once-per-shooter save) and KI-086 (Mimic + Floor Walker double refund) were found and fixed during FB-043. All other entries in `docs/testing/known-issues.md` are closed. KI-074–078 were found and fixed in the 2026-10-13 documentation audit (PR #26). KI-013/KI-014 (mobile text size) were fixed 2026-05-21 via an ad hoc font-size sweep.
 
 **Documentation audit (2026-10-13):** game mechanics (#26), player-facing text (#27) and internal docs were reconciled with the code. `boss_framework.md` is the canonical boss reference; `floors.md` floor sections are generated from `floors.ts`/`config.ts`.
 

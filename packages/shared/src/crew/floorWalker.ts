@@ -42,6 +42,12 @@ export const floorWalker: CrewMember = {
       return { context: ctx, newCooldown: 0 };
     }
 
+    // KI-086: one stake, one refund. A copy (The Mimic) of a refund already
+    // made this roll would return the stake twice — a profit on a Seven-Out.
+    if (ctx.flags.passLineProtected) {
+      return { context: ctx, newCooldown: 0 };
+    }
+
     // Ability fires: refund the Pass Line stake by adding it to stakeReturned.
     // The pass line bet was already deducted from the bankroll at placement,
     // so returning the stake via baseStakeReturned gives the player their

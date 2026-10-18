@@ -4,7 +4,9 @@
 //
 // Category:    WILDCARD
 // Ability:     Copies the previous slot's ability during the cascade.
-// Cooldown:    none (the cascade handles the special execution logic)
+// Cooldown:    per_shooter — usually 0; copying a once-per-shooter save (Floor
+//              Walker, Lefty, Lucky Charm) spends the Mimic until the next
+//              shooter, like the original (KI-085 — it used to stay spent forever)
 //
 // The Mimic's execute() is intentionally a NO-OP. The actual "copy previous
 // crew" logic lives in resolveCascade() (cascade.ts), which detects The
@@ -31,7 +33,7 @@ export const mimic: CrewMember = {
   id:               13,
   name:             'The Mimic',
   abilityCategory:  'WILDCARD',
-  cooldownType:     'none',
+  cooldownType:     'per_shooter',   // KI-085: a copied save is spent until the next shooter
   cooldownState:    0,
   visualId:         'mimic',
   rarity:           'Epic',

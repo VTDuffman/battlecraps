@@ -318,12 +318,12 @@ Two player-facing copy fields are defined per crew member. The canonical strings
 | **Emoji** | 👥 |
 | **Category** | WILDCARD |
 | **Hire cost** | 7× the cleared marker's max bet (Epic) |
-| **Cooldown** | `none` |
+| **Cooldown** | `per_shooter` (only spent when it copies a once-per-shooter save — KI-085) |
 | **Rarity** | Epic |
 | **Unlock Mechanism** | Have 4 or more distinct crew bonuses activate in a single cascade. |
 | **Special Constant** | `MIMIC_ID = 13` |
 | **Brief Description** | Copies the ability of the last crew member that fired. |
-| **Detailed Description** | The Mimic repeats the exact action of whichever crew member fired immediately before it in the cascade. Place it after your most valuable crew to double that effect. In slot 0 the Mimic does nothing — there's no prior crew to copy. Slot 4 is the sweet spot. |
+| **Detailed Description** | The Mimic repeats the exact action of whichever crew member fired immediately before it in the cascade. Place it after your most valuable crew to double that effect. In slot 0 the Mimic does nothing — there's no prior crew to copy. Slot 4 is the sweet spot. Copying a once-per-shooter save (Floor Walker, Lefty, Lucky Charm) uses the Mimic up until the next shooter, like the original. |
 
 **Ability:** Copies the previous firing crew member's ability during the cascade. Its own `trigger` is always false; `cascade.ts` detects `member.id === MIMIC_ID` and runs `lastFiredMember`'s trigger / apply from the Mimic's seat (FB-043; the event carries `copyOfSlot`). Mimic in slot 0 does nothing (no prior crew). Best placed in slot 4 to double a high-value crew member.
 
@@ -383,7 +383,7 @@ Two player-facing copy fields are defined per crew member. The canonical strings
 | 10 | The Nervous Intern | HYPE | Common | 3× | none | NATURAL | +0.45× Hype |
 | 11 | "Hype-Train" Holly | HYPE | Uncommon | 4× | none | POINT_HIT | +0.25× Hype |
 | 12 | The Drunk Uncle | HYPE | Rare | 5× | none | 33% per roll | ±Hype (random: +0.75 or −0.25) |
-| 13 | The Mimic | WILDCARD | Epic | 7× | none | After any firing crew | Copies previous crew's execute() |
+| 13 | The Mimic | WILDCARD | Epic | 7× | per_shooter | After any firing crew | Copies previous crew's ability (a copied save is spent for the shooter) |
 | 14 | The Old Pro | WILDCARD | Epic | 7× | none | Always active | Bet ceiling 15% of marker target (vs. 10%) |
 | 15 | The Lucky Charm | HYPE | Rare | 5× | per_shooter | SEVEN_OUT | First SEVEN_OUT per shooter: +1.0 Hype carried to next shooter |
 

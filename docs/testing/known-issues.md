@@ -1979,7 +1979,7 @@ A shooter survives a Seven-Out only if Lefty's re-roll escapes the 7 (then the r
 
 **Area:** `packages/shared/src/cascade.ts` (Mimic cooldown), `apps/api/src/routes/rolls.ts` (`serialiseCrewSlots`)
 **Severity:** Medium (an Epic crew member stops working for the rest of the run — no error, no sign)
-**Status:** Open — found 2026-10-18 during FB-043 Phase 1; not fixed there (Phase 1 changes no behaviour)
+**Status:** Fixed (2026-10-18, FB-043 Phase 2 — option (b), chosen by the designer)
 **Source:** Code reading during the FB-043 trigger / apply split; reproduced on the real engine
 
 **Issue:**
@@ -1987,4 +1987,20 @@ When the Mimic copies a crew member whose save is once per shooter — Floor Wal
 
 **Repro:** Floor Walker in slot 1, the Mimic in slot 2, pass line up, 7-out with shooters left → both fire. Next shooter, put the Shark in slot 1 and hit the point three times: only the Shark fires; the Mimic's cooldown stays 1.
 
-**Fix options:** (a) the Mimic copies the save but keeps its own cooldown (0 — it can copy a save every time one fires); (b) the Mimic's copy is spent like the original and reset at the next shooter (treat the Mimic as `per_shooter` when it copied one). (b) matches the copied crew's rules; (a) is simpler. Decide with the designer.
+**Fix options:** (a) the Mimic copies the save but keeps its own cooldown (0 — it can copy a save every time one fires); (b) the Mimic's copy is spent like the original and reset at the next shooter (treat the Mimic as `per_shooter` when it copied one). (b) matches the copied crew's rules; (a) is simpler.
+
+**Fix applied:** option (b). The Mimic's cooldown type is now `per_shooter`: copying a save spends it for the rest of that shooter, and the server's new-shooter reset (`serialiseCrewSlots`) frees it like the original. Copying anything else returns cooldown 0 as before. Copy updated (seed, tooltip, crew framework). Regression test in `rail.test.ts`.
+
+---
+
+## KI-086 — The Mimic copying the Floor Walker refunded the Pass Line twice
+
+**Area:** `packages/shared/src/crew/floorWalker.ts`
+**Severity:** Low (a Seven-Out paid a small profit — the Pass Line stake twice — with Floor Walker then the Mimic; no event showed it)
+**Status:** Fixed (2026-10-18, FB-043 Phase 2)
+**Source:** Found while writing the KI-085 regression test
+
+**Issue:**
+The Mimic re-ran the Floor Walker's refund on the same roll, adding the Pass Line stake to `baseStakeReturned` a second time. The cascade's event diff doesn't track `baseStakeReturned` and the protect flag was already set, so the copy raised no event: a silent extra refund. ($10 Pass Line → $20 back on a Seven-Out.)
+
+**Fix applied:** the Floor Walker's refund declines when the Pass Line was already protected this roll (`flags.passLineProtected`). A Mimic copy now does nothing and doesn't spend the Mimic. Regression test in `rail.test.ts`.

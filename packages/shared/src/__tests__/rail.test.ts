@@ -222,3 +222,47 @@ describe('resolveCascade — the rail (FB-043)', () => {
     expect(events.map((e) => [e.slotIndex, e.causeSlot])).toEqual([[0, undefined], [1, 0]]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// KI-085 — the Mimic copying a once-per-shooter save
+// ---------------------------------------------------------------------------
+
+describe('KI-085 — the Mimic and once-per-shooter saves', () => {
+  const sevenOut = (): TurnContext => makeCtx({
+    rollResult: 'SEVEN_OUT', activePoint: 6, dice: [3, 4], diceTotal: 7, shooters: 4,
+    bets: makeBets({ passLine: 1000 }),
+  });
+  const pointHit = (): TurnContext => makeCtx({ rollResult: 'POINT_HIT', activePoint: 6, dice: [3, 3], diceTotal: 6, markerTargetCents: 100000 });
+
+  it('is spent for the shooter after copying a save, then free again for the next shooter', () => {
+    const first = resolveCascade([crew.luckyCharm, crew.mimic], sevenOut(), neverCalledRng);
+    expect(first.events.map((e) => e.crewId)).toEqual([crew.luckyCharm.id, crew.mimic.id]);
+    const mimicAfter = first.updatedCrewSlots[1]!;
+    expect(mimicAfter.cooldownType).toBe('per_shooter');
+    expect(mimicAfter.cooldownState).toBe(1);
+
+    // The server frees per_shooter cooldowns when the next shooter steps up.
+    const nextShooter = first.updatedCrewSlots.map((m) =>
+      m && m.cooldownType === 'per_shooter' ? { ...m, cooldownState: 0 } : m);
+    nextShooter[0] = crew.shark;
+    const second = resolveCascade(nextShooter, pointHit(), neverCalledRng);
+    expect(second.events.map((e) => e.crewId)).toEqual([crew.shark.id, crew.mimic.id]);
+  });
+
+  it('copying an ordinary crew member leaves it ready', () => {
+    const r = resolveCascade([crew.shark, crew.mimic], pointHit(), neverCalledRng);
+    expect(r.updatedCrewSlots[1]!.cooldownState).toBe(0);
+  });
+});
+
+describe('KI-086 — the Mimic copying the Floor Walker', () => {
+  it('refunds the Pass Line once, and the copy does not spend the Mimic', () => {
+    const ctx = makeCtx({
+      rollResult: 'SEVEN_OUT', activePoint: 6, dice: [3, 4], diceTotal: 7, shooters: 4,
+      bets: makeBets({ passLine: 1000 }),
+    });
+    const r = resolveCascade([crew.floorWalker, crew.mimic], ctx, neverCalledRng);
+    expect(r.finalContext.baseStakeReturned).toBe(1000);
+    expect(r.updatedCrewSlots[1]!.cooldownState).toBe(0);
+  });
+});

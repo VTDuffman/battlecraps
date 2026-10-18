@@ -1999,7 +1999,7 @@ Boss trackers are squeezed into the header and status section, while the felt be
 
 **Type:** Feature (22 new crew + engine)
 **Area:** `packages/shared/src/cascade.ts`, `types.ts` (`CrewMember`), `crew/`, `apps/api/src/routes/rolls.ts` + `recruit.ts`, `apps/api/src/db/seed.ts`, `apps/web/src/components/CrewPortrait.tsx` + the crew rail, `PubScreen`
-**Status:** Designed (2026-10-18) — brainstorm agreed (add on top, keep the rule-breakers); pending sim tuning + manifest
+**Status:** Designed (2026-10-18) — design agreed (add on top, keep the rule-breakers, no selling, breaking combos late); Buy Another Round, the Combo Book, unlocks, signature entrances + barks; sim-first; pending manifest
 **Design:** `docs/design/fb-043-crew-synergies-design.md`
 
 ### Solution

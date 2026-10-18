@@ -14,9 +14,7 @@
 import type { CrewMember, ExecuteResult, RailView, RollDiceFn, TurnContext } from '../types.js';
 import { hasWin, runCrew } from './rail.js';
 import { LONER_ID } from './ids.js';
-
-/** × per empty slot (FB-043 starting value — sim). */
-const PER_EMPTY = 1.5;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const loner: CrewMember = {
   id:               LONER_ID,
@@ -33,7 +31,9 @@ export const loner: CrewMember = {
   },
 
   apply(ctx: TurnContext, _rollDice: RollDiceFn, rail: RailView): ExecuteResult {
-    const mult = Math.round(PER_EMPTY ** rail.emptySlots * 10_000) / 10_000;
+    const { perEmpty, cap } = RAIL_CREW_TUNING.loner;
+    const raw  = perEmpty ** rail.emptySlots;
+    const mult = Math.round((cap === null ? raw : Math.min(cap, raw)) * 10_000) / 10_000;
     return { context: { ...ctx, multipliers: [...ctx.multipliers, mult] }, newCooldown: 0 };
   },
 

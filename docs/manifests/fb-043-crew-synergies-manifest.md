@@ -1,7 +1,7 @@
 # Implementation Manifest: FB-043 Crew Synergies — "The Rail Is the Game"
 
 **Design doc:** `docs/design/fb-043-crew-synergies-design.md`
-**Status:** Phases 1–2 done locally (2026-10-18).
+**Status:** Phases 1–3 done locally (2026-10-18) — Phase 3 awaiting sign-off.
 
 **Rules:**
 - **Local only:** commit each phase locally; **nothing is pushed until Phase 9 is done and Mike signs off on the whole feature**.
@@ -59,6 +59,19 @@
 2. Metrics: clear rate per floor / whole run, variance, ceiling (p95 peak bankroll), how often and where each combo assembles, rounds bought per pub.
 3. Answer: the Loner's ceiling; Ringleader + Collector (+ Roadie); Buy Another Round's price (incl. the opening pub); early pieces stay near the mixed baseline.
 4. Tune; write up the numbers.
+
+--- Implemented locally (2026-10-18):
+- **`scripts/sim/crew-synergy-sim.mjs`** (modes headline / early / rounds / loner / circus / combos / tune / tune2 / edges / solo / confirm). It covers:
+  - the real engine with all 52 crew and every boss as `rolls.ts` runs them;
+  - a real pub: the draft size, the Starter-only first pubs, the `pubDraft.ts` rarity gate plus `minFloor`, hire costs, replacing seated crew, the Cannibal's feed, Buy Another Round;
+  - server details: the Insomniac's ticks, the blank streak reset, per-shooter resets, the Old Pro's 15%, the blackout as benched seats, charm candidates, the Martyr, the Apprentice, the Loan Shark's collection;
+  - players: smart (rail evaluation on common random numbers, money-aware), combo chasers, casual, and the economy-sim controls;
+  - instrumentation: combo signatures, pick rates, best-roll buckets.
+  Study runner `scripts/sim/run-fb043-study.sh`; raw output in `scripts/sim/baselines/fb-043/`.
+- **Shared:** `crew/tuning.ts` (`RAIL_CREW_TUNING` — every rail-crew number in one table the crew read at call time; frozen `DEFAULT_RAIL_CREW_TUNING`; `resetRailCrewTuning`; the sim's knobs, never written by the app), plus rule variants behind switches, both off by default: the Alchemist `winsOnly`, and the Anchor `mode: 'each'`. Shared tests 582 → 587.
+- **Proof:** golden master byte-identical, seeded economy sim byte-identical, API integration 187.
+- **Results:** `docs/design/fb-043-sim-results.md` — the proposed tuning (Wingman 0.4, Hype Man 0.35, the Alchemist wins-only ×0.5, the Anchor per-fire +0.5, Scapegoat hazard pay 0.1, rounds at 0.5× ×2 and not at the opening pub) and five decisions: combo findability, breaking late combos, dismissal for the Lone Wolf, `minFloor` vs the rarity gate, and the existing roster's weak stars.
+---
 
 🛑 **Gate:** Mike signs off the numbers and caps.
 

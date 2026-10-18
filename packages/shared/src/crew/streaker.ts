@@ -14,11 +14,7 @@
 import type { CrewMember, CrewMemory, ExecuteResult, RollDiceFn, RollTally, TallyResult, TurnContext } from '../types.js';
 import { hasWin, memNum, runCrew } from './rail.js';
 import { STREAKER_ID } from './ids.js';
-
-/** Distinct crew who must fire for a roll to count. */
-const BUSY_ROLL = 3;
-/** × per roll of streak (FB-043 starting value — sim). */
-const PER_ROLL = 0.1;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const streaker: CrewMember = {
   id:               STREAKER_ID,
@@ -37,15 +33,17 @@ export const streaker: CrewMember = {
   apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     const streak = memNum(this.memory, 'streak');
     return {
-      context:     { ...ctx, multipliers: [...ctx.multipliers, Math.round((1 + PER_ROLL * streak) * 10_000) / 10_000] },
+      context:     { ...ctx, multipliers: [...ctx.multipliers, Math.round((1 + RAIL_CREW_TUNING.streaker.perRoll * streak) * 10_000) / 10_000] },
       newCooldown: 0,
     };
   },
 
   tally(memory: CrewMemory, roll: RollTally): TallyResult {
-    const busy   = new Set(roll.fires.map((f) => f.slotIndex)).size >= BUSY_ROLL;
+    const { busyRoll, capStreak } = RAIL_CREW_TUNING.streaker;
+    const busy   = new Set(roll.fires.map((f) => f.slotIndex)).size >= busyRoll;
     const before = memNum(memory, 'streak');
-    const streak = busy ? before + 1 : 0;
+    const grown  = before + 1;
+    const streak = busy ? (capStreak === null ? grown : Math.min(capStreak, grown)) : 0;
     return streak === before ? {} : { memory: { ...memory, streak } };
   },
 

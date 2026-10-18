@@ -17,9 +17,7 @@ import type { CrewMember, ExecuteResult, RailView, RollDiceFn, SlotEffect, TurnC
 import { runCrew } from './rail.js';
 import { calculateBasePayouts } from '../crapsEngine.js';
 import { MARTYR_ID } from './ids.js';
-
-/** The neighbours' permanent boost, in percent (FB-043 starting value — sim). */
-const NEIGHBOUR_BOOST_PCT = 25;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const martyr: CrewMember = {
   id:               MARTYR_ID,
@@ -42,8 +40,8 @@ export const martyr: CrewMember = {
     const payouts = calculateBasePayouts(ctx.dice, 'NO_RESOLUTION', ctx.activePoint, ctx.bets);
     const seat = rail.slotIndex;
     const effects: SlotEffect[] = [{ slot: seat, becomes: null }];
-    if (rail.left !== null)  effects.push({ slot: seat - 1, boostPct: NEIGHBOUR_BOOST_PCT });
-    if (rail.right !== null) effects.push({ slot: seat + 1, boostPct: NEIGHBOUR_BOOST_PCT });
+    if (rail.left !== null)  effects.push({ slot: seat - 1, boostPct: RAIL_CREW_TUNING.martyr.boostPct });
+    if (rail.right !== null) effects.push({ slot: seat + 1, boostPct: RAIL_CREW_TUNING.martyr.boostPct });
     return {
       context: {
         ...ctx,

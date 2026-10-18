@@ -16,11 +16,7 @@
 import type { CrewMember, CrewMemory, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
 import { crewCash, memNum, runCrew, type StoredSlotLike } from './rail.js';
 import { LOAN_SHARK_ID } from './ids.js';
-
-/** Cash lent per come-out, × max bet (FB-043 starting value — sim). */
-const LOAN_MULT = 1.5;
-/** Repayment = debt × this (50% interest). */
-export const LOAN_SHARK_INTEREST = 1.5;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const loanShark: CrewMember = {
   id:               LOAN_SHARK_ID,
@@ -37,7 +33,7 @@ export const loanShark: CrewMember = {
   },
 
   apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
-    const loan = crewCash(LOAN_MULT, ctx);
+    const loan = crewCash(RAIL_CREW_TUNING.loanShark.loanMult, ctx);
     if (loan <= 0) return { context: ctx, newCooldown: 0 };
     const memory: CrewMemory = { ...this.memory, debt: memNum(this.memory, 'debt') + loan };
     return {
@@ -79,7 +75,7 @@ export function collectLoanSharkDebts<T extends StoredSlotLike>(
     if (s === null || s.crewId !== LOAN_SHARK_ID) return;
     const debt = memNum(s.memory, 'debt');
     if (debt <= 0) return;
-    const owed = Math.round(debt * LOAN_SHARK_INTEREST / 100) * 100;
+    const owed = Math.round(debt * RAIL_CREW_TUNING.loanShark.interest / 100) * 100;
     if (bankroll >= owed) {
       bankroll -= owed;
       const { debt: _paid, ...rest } = s.memory ?? {};

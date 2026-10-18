@@ -15,9 +15,7 @@
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
 import { crewCash, runCrew } from './rail.js';
 import { SCAPEGOAT_ID } from './ids.js';
-
-/** Hazard pay per benched roll, × max bet (FB-043 starting value — sim). */
-const HAZARD_PAY_MULT = 0.5;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const scapegoat: CrewMember = {
   id:               SCAPEGOAT_ID,
@@ -39,7 +37,7 @@ export const scapegoat: CrewMember = {
   },
 
   benched(ctx: TurnContext): ExecuteResult {
-    const pay = crewCash(HAZARD_PAY_MULT, ctx);
+    const pay = crewCash(RAIL_CREW_TUNING.scapegoat.hazardPayMult, ctx);
     return pay > 0
       ? { context: { ...ctx, additives: ctx.additives + pay }, newCooldown: 0, signal: 'HAZARD_PAY' }
       : { context: ctx, newCooldown: 0 };

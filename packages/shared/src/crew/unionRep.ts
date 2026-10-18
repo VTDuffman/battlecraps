@@ -15,9 +15,7 @@
 import type { AbilityCategory, CrewMember, ExecuteResult, RailView, RollDiceFn, TurnContext } from '../types.js';
 import { runCrew } from './rail.js';
 import { UNION_REP_ID } from './ids.js';
-
-/** Hype per member who shares a type (FB-043 starting value — sim). */
-const HYPE_PER_MEMBER = 0.05;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 /** Crew on the rail who share their type with at least one other. */
 export function unionMembers(rail: RailView): number {
@@ -42,7 +40,7 @@ export const unionRep: CrewMember = {
   },
 
   apply(ctx: TurnContext, _rollDice: RollDiceFn, rail: RailView): ExecuteResult {
-    const hype = Math.round((ctx.hype + HYPE_PER_MEMBER * unionMembers(rail)) * 10_000) / 10_000;
+    const hype = Math.round((ctx.hype + RAIL_CREW_TUNING.unionRep.hypePerMember * unionMembers(rail)) * 10_000) / 10_000;
     return { context: { ...ctx, hype }, newCooldown: 0 };
   },
 

@@ -15,9 +15,7 @@
 import type { CrewMember, ExecuteResult, RailView, RollDiceFn, TurnContext } from '../types.js';
 import { runCrew } from './rail.js';
 import { MIDDLE_CHILD_ID } from './ids.js';
-
-/** Share of each neighbour's effect (FB-043 starting value — sim). */
-const SHARE = 0.5;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const middleChild: CrewMember = {
   id:               MIDDLE_CHILD_ID,
@@ -34,8 +32,8 @@ export const middleChild: CrewMember = {
   },
 
   apply(ctx: TurnContext, rollDice: RollDiceFn, rail: RailView): ExecuteResult {
-    const fromLeft  = rail.copy(rail.slotIndex - 1, ctx, rollDice, { scale: SHARE })?.context ?? ctx;
-    const fromRight = rail.copy(rail.slotIndex + 1, fromLeft, rollDice, { scale: SHARE })?.context ?? fromLeft;
+    const fromLeft  = rail.copy(rail.slotIndex - 1, ctx, rollDice, { scale: RAIL_CREW_TUNING.middleChild.share })?.context ?? ctx;
+    const fromRight = rail.copy(rail.slotIndex + 1, fromLeft, rollDice, { scale: RAIL_CREW_TUNING.middleChild.share })?.context ?? fromLeft;
     return { context: fromRight, newCooldown: 0 };
   },
 

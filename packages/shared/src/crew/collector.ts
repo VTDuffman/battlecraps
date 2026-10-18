@@ -15,9 +15,7 @@
 import type { CrewMember, CrewMemory, ExecuteResult, RollDiceFn, RollTally, TallyResult, TurnContext } from '../types.js';
 import { hasWin, memNum, runCrew } from './rail.js';
 import { COLLECTOR_ID } from './ids.js';
-
-/** Hundredths of × per other crew fire (FB-043 starting value — sim). */
-const PER_FIRE = 1;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const collector: CrewMember = {
   id:               COLLECTOR_ID,
@@ -44,7 +42,9 @@ export const collector: CrewMember = {
   tally(memory: CrewMemory, roll: RollTally): TallyResult {
     const others = roll.fires.filter((f) => f.slotIndex !== roll.rail.slotIndex).length;
     if (others === 0) return {};
-    return { memory: { ...memory, hundredths: memNum(memory, 'hundredths') + others * PER_FIRE } };
+    const { perFireHundredths, capHundredths } = RAIL_CREW_TUNING.collector;
+    const next = memNum(memory, 'hundredths') + others * perFireHundredths;
+    return { memory: { ...memory, hundredths: capHundredths === null ? next : Math.min(capHundredths, next) } };
   },
 
   execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {

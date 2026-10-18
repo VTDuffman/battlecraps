@@ -15,9 +15,7 @@
 import type { CrewMember, ExecuteResult, RailView, RollDiceFn, TurnContext } from '../types.js';
 import { crewCash, leftFires, runCrew } from './rail.js';
 import { WINGMAN_ID } from './ids.js';
-
-/** Cash per left-neighbour Hype fire, × max bet (FB-043 starting value — sim). */
-const CASH_MULT = 0.3;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const wingman: CrewMember = {
   id:               WINGMAN_ID,
@@ -34,7 +32,7 @@ export const wingman: CrewMember = {
 
   apply(ctx: TurnContext, _rollDice: RollDiceFn, rail: RailView): ExecuteResult {
     return {
-      context:     { ...ctx, additives: ctx.additives + crewCash(CASH_MULT, ctx) },
+      context:     { ...ctx, additives: ctx.additives + crewCash(RAIL_CREW_TUNING.wingman.cashMult, ctx) },
       newCooldown: 0,
       causeSlot:   rail.slotIndex - 1,
     };

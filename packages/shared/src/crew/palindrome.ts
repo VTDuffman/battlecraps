@@ -12,9 +12,7 @@
 import type { CrewMember, ExecuteResult, RailView, RollDiceFn, TurnContext } from '../types.js';
 import { hasWin, runCrew } from './rail.js';
 import { PALINDROME_ID } from './ids.js';
-
-/** × on a win (FB-043 starting value — sim). */
-const MULT = 2;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 /** The rail's types read the same forwards and backwards (3+ slots). */
 export function isPalindromeRail(rail: RailView): boolean {
@@ -38,7 +36,7 @@ export const palindrome: CrewMember = {
   },
 
   apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
-    return { context: { ...ctx, multipliers: [...ctx.multipliers, MULT] }, newCooldown: 0 };
+    return { context: { ...ctx, multipliers: [...ctx.multipliers, RAIL_CREW_TUNING.palindrome.mult] }, newCooldown: 0 };
   },
 
   execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {

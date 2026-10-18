@@ -13,11 +13,9 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RailView, RollDiceFn, TurnContext } from '../types.js';
-import { cashSoFar, runCrew } from './rail.js';
+import { cashSoFar, hasWin, runCrew } from './rail.js';
 import { ALCHEMIST_ID } from './ids.js';
-
-/** Multiplier per max bet of cash converted (FB-043 starting value — sim). */
-const MULT_PER_MAX_BET = 0.1;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const alchemist: CrewMember = {
   id:               ALCHEMIST_ID,
@@ -30,6 +28,7 @@ export const alchemist: CrewMember = {
   minFloor:         4,
 
   trigger(ctx: TurnContext, rail: RailView): boolean {
+    if (RAIL_CREW_TUNING.alchemist.winsOnly && !hasWin(ctx)) return false;
     return ctx.crewCashBaseCents > 0 && ctx.additives > 0 && cashSoFar(rail) > 0;
   },
 
@@ -37,7 +36,7 @@ export const alchemist: CrewMember = {
     if (ctx.crewCashBaseCents <= 0) return { context: ctx, newCooldown: 0 };
     const taken = Math.min(cashSoFar(rail), ctx.additives);
     if (taken <= 0) return { context: ctx, newCooldown: 0 };
-    const mult = Math.round((1 + MULT_PER_MAX_BET * taken / ctx.crewCashBaseCents) * 10_000) / 10_000;
+    const mult = Math.round((1 + RAIL_CREW_TUNING.alchemist.multPerMaxBet * taken / ctx.crewCashBaseCents) * 10_000) / 10_000;
     return {
       context: {
         ...ctx,

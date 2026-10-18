@@ -483,3 +483,69 @@ describe('minFloor — the breaking pieces arrive late', () => {
     for (let id = 1; id <= 52; id++) expect(getCrewTemplate(id)?.id).toBe(id);
   });
 });
+
+// ---------------------------------------------------------------------------
+// The tuning table (Phase 3) — the sim's knobs
+// ---------------------------------------------------------------------------
+
+import { RAIL_CREW_TUNING, DEFAULT_RAIL_CREW_TUNING, resetRailCrewTuning } from '../crew/tuning.js';
+
+describe('rail crew tuning', () => {
+  it('the crew read the live table; reset puts the shipped numbers back', () => {
+    try {
+      RAIL_CREW_TUNING.wingman.cashMult = 1.0;
+      const r = resolveCascade([crew.hypeTrainHolly, crew.wingman], pointHit(), neverCalledRng);
+      expect(r.finalContext.additives).toBe(BASE);
+    } finally {
+      resetRailCrewTuning();
+    }
+    expect(RAIL_CREW_TUNING).toEqual(DEFAULT_RAIL_CREW_TUNING);
+    const r = resolveCascade([crew.hypeTrainHolly, crew.wingman], pointHit(), neverCalledRng);
+    expect(r.finalContext.additives).toBe(0.3 * BASE);
+  });
+
+  it('the defaults are frozen (the app can never change them by accident)', () => {
+    expect(Object.isFrozen(DEFAULT_RAIL_CREW_TUNING)).toBe(true);
+  });
+
+  it('the Alchemist, wins only: no conversion on a roll that pays nothing', () => {
+    try {
+      RAIL_CREW_TUNING.alchemist.winsOnly = true;
+      const set = makeCtx({ rollResult: 'POINT_SET', activePoint: null, dice: [4, 2], diceTotal: 6, markerTargetCents: TARGET });
+      // The Loan Shark lends on the come-out; nothing wins — the cash stays cash.
+      const r = resolveCascade([crew.loanShark, crew.alchemist], set, neverCalledRng);
+      expect(r.finalContext.additives).toBe(15_000);
+      expect(r.finalContext.multipliers).toEqual([]);
+      const win = resolveCascade([crew.shark, crew.alchemist], pointHit(), neverCalledRng);
+      expect(win.finalContext.multipliers).toEqual([1.065]);
+    } finally {
+      resetRailCrewTuning();
+    }
+  });
+
+  it("the Anchor, per fire: +share × the roll's crew cash for each other crew member who fired", () => {
+    try {
+      Object.assign(RAIL_CREW_TUNING.anchor, { mode: 'each', perFire: 0.5 });
+      // Shark (6,500) and Holly fired; the Regular sat still: 2 fires × 0.5 × 6,500.
+      const r = resolveCascade([crew.shark, crew.hypeTrainHolly, crew.regular, crew.anchor], pointHit({ unlockedSlots: 4 }), neverCalledRng);
+      expect(r.finalContext.additives).toBe(6500 + 6500);
+      // An empty seat no longer stops it.
+      const gap = resolveCascade([crew.shark, null, crew.anchor], pointHit({ unlockedSlots: 3 }), neverCalledRng);
+      expect(gap.finalContext.additives).toBe(6500 + 3300);
+    } finally {
+      resetRailCrewTuning();
+    }
+  });
+
+  it('caps hold: the Loner and the Collector', () => {
+    try {
+      RAIL_CREW_TUNING.loner.cap = 3;
+      expect(resolveCascade([crew.loner, null, null, null, null], pointHit(), neverCalledRng).finalContext.multipliers).toEqual([3]);
+      RAIL_CREW_TUNING.collector.capHundredths = 1;
+      const r = resolveCascade([crew.hypeTrainHolly, crew.shark, crew.collector], pointHit(), neverCalledRng);
+      expect(r.updatedCrewSlots[2]!.memory).toEqual({ hundredths: 1 });
+    } finally {
+      resetRailCrewTuning();
+    }
+  });
+});

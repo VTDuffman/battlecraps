@@ -66,11 +66,11 @@ export { middleChild }      from './middleChild.js';
 export { fence }            from './fence.js';
 export { alchemist }        from './alchemist.js';
 export { arsonist }         from './arsonist.js';
-export { loanShark, collectLoanSharkDebts, LOAN_SHARK_INTEREST } from './loanShark.js';
+export { loanShark, collectLoanSharkDebts } from './loanShark.js';
 export type { LoanSharkCollection } from './loanShark.js';
 // Scaling
 export { collector }        from './collector.js';
-export { apprentice, APPRENTICE_GRADUATES_AT } from './apprentice.js';
+export { apprentice } from './apprentice.js';
 export { streaker }         from './streaker.js';
 export { cannibal, feedCannibal, isEdible } from './cannibal.js';
 // Rail shape

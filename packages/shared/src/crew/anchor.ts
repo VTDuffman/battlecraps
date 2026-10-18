@@ -11,6 +11,12 @@
 import type { CrewMember, ExecuteResult, RailView, RollDiceFn, TurnContext } from '../types.js';
 import { cashSoFar, runCrew } from './rail.js';
 import { ANCHOR_ID } from './ids.js';
+import { RAIL_CREW_TUNING } from './tuning.js';
+
+/** How many other seats fired this roll. */
+function othersFired(rail: RailView): number {
+  return new Set(rail.firedSoFar.filter((f) => f.slotIndex !== rail.slotIndex).map((f) => f.slotIndex)).size;
+}
 
 /** Every seat before this one fired, and none is empty. */
 function everyonePulled(rail: RailView): boolean {
@@ -31,11 +37,15 @@ export const anchor: CrewMember = {
   minFloor:         2,
 
   trigger(_ctx: TurnContext, rail: RailView): boolean {
-    return everyonePulled(rail) && cashSoFar(rail) > 0;
+    if (rail.slotIndex !== rail.capacity - 1 || cashSoFar(rail) <= 0) return false;
+    return RAIL_CREW_TUNING.anchor.mode === 'each' ? othersFired(rail) > 0 : everyonePulled(rail);
   },
 
   apply(ctx: TurnContext, _rollDice: RollDiceFn, rail: RailView): ExecuteResult {
-    return { context: { ...ctx, additives: ctx.additives + cashSoFar(rail) }, newCooldown: 0 };
+    const { mode, bonus: allBonus, perFire } = RAIL_CREW_TUNING.anchor;
+    const share = mode === 'each' ? perFire * othersFired(rail) : allBonus;
+    const bonus = Math.round(cashSoFar(rail) * share / 100) * 100;
+    return { context: { ...ctx, additives: ctx.additives + bonus }, newCooldown: 0 };
   },
 
   execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {

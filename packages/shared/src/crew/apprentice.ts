@@ -16,9 +16,7 @@
 import type { CrewMember, CrewMemory, ExecuteResult, RollDiceFn, RollTally, TallyResult, TurnContext } from '../types.js';
 import { memNum, runCrew } from './rail.js';
 import { APPRENTICE_ID } from './ids.js';
-
-/** Fires of the left neighbour to graduate (FB-043 starting value — sim). */
-export const APPRENTICE_GRADUATES_AT = 15;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const apprentice: CrewMember = {
   id:               APPRENTICE_ID,
@@ -46,7 +44,7 @@ export const apprentice: CrewMember = {
     const same  = memNum(memory, 'of') === left.crewId;
     const seen  = roll.fires.filter((f) => f.slotIndex === seat - 1).length;
     const count = (same ? memNum(memory, 'count') : 0) + seen;
-    if (count >= APPRENTICE_GRADUATES_AT && left.crewId !== APPRENTICE_ID) {
+    if (count >= RAIL_CREW_TUNING.apprentice.graduatesAt && left.crewId !== APPRENTICE_ID) {
       return { memory: {}, slotEffects: [{ slot: seat, becomes: left.crewId }] };
     }
     if (same && seen === 0) return {};

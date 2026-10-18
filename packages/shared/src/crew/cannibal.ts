@@ -18,9 +18,7 @@ import type { CrewMember, CrewMemory, ExecuteResult, RailView, RollDiceFn, TurnC
 import { memList, runCrew, scaleGains, type StoredSlotLike } from './rail.js';
 import { getCrewTemplate } from './registry.js';
 import { CANNIBAL_ID, INEDIBLE_IDS } from './ids.js';
-
-/** How much stronger a meal fires (FB-043 starting value — sim). */
-const MEAL_SCALE = 1.5;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const cannibal: CrewMember = {
   id:               CANNIBAL_ID,
@@ -43,7 +41,7 @@ export const cannibal: CrewMember = {
       if (meal === undefined || meal.trigger === undefined || meal.apply === undefined) continue;
       if (!meal.trigger(c, rail)) continue;
       const r = meal.apply(c, rollDice, rail);
-      if (r.context !== c) c = scaleGains(c, r.context, MEAL_SCALE, true);
+      if (r.context !== c) c = scaleGains(c, r.context, RAIL_CREW_TUNING.cannibal.mealScale, true);
     }
     return { context: c, newCooldown: 0 };
   },

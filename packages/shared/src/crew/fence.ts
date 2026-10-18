@@ -15,11 +15,7 @@
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
 import { crewCash, runCrew } from './rail.js';
 import { FENCE_ID } from './ids.js';
-
-/** Hype the Fence leaves you with. */
-const HYPE_CEILING = 2.0;
-/** Cash per 1.0× of Hype cashed out, × max bet (0.2 per 0.1× — FB-043 starting value, sim). */
-const CASH_PER_HYPE = 2.0;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const fence: CrewMember = {
   id:               FENCE_ID,
@@ -32,16 +28,17 @@ export const fence: CrewMember = {
   minFloor:         2,
 
   trigger(ctx: TurnContext): boolean {
-    return ctx.hype > HYPE_CEILING + 1e-9;
+    return ctx.hype > RAIL_CREW_TUNING.fence.ceiling + 1e-9;
   },
 
   apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
-    const excess = ctx.hype - HYPE_CEILING;
+    const { ceiling, cashPerHype } = RAIL_CREW_TUNING.fence;
+    const excess = ctx.hype - ceiling;
     return {
       context: {
         ...ctx,
-        hype:      HYPE_CEILING,
-        additives: ctx.additives + crewCash(CASH_PER_HYPE * excess, ctx),
+        hype:      ceiling,
+        additives: ctx.additives + crewCash(cashPerHype * excess, ctx),
       },
       newCooldown: 0,
     };

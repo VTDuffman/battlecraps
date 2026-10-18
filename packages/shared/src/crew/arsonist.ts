@@ -15,9 +15,7 @@
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
 import { hasWin, memNum, runCrew } from './rail.js';
 import { ARSONIST_ID } from './ids.js';
-
-/** Share of the lost Hype that becomes the multiplier (FB-043 starting value — sim). */
-const BURN_SHARE = 0.5;
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const arsonist: CrewMember = {
   id:               ARSONIST_ID,
@@ -37,7 +35,7 @@ export const arsonist: CrewMember = {
   apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     const stored = memNum(this.memory, 'burn');
     if (ctx.rollResult === 'SEVEN_OUT') {
-      const burn = Math.round((1 + Math.max(0, ctx.hype - 1) * BURN_SHARE) * 100);
+      const burn = Math.round((1 + Math.max(0, ctx.hype - 1) * RAIL_CREW_TUNING.arsonist.burnShare) * 100);
       return {
         context:     ctx,
         newCooldown: 0,

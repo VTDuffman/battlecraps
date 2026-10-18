@@ -104,6 +104,8 @@ export {
 export type { StoredSlotLike } from './crew/rail.js';
 export * from './crew/ids.js';
 export { getCrewTemplate, allCrewTemplates, isDraftableOnFloor } from './crew/registry.js';
+export { RAIL_CREW_TUNING, DEFAULT_RAIL_CREW_TUNING, resetRailCrewTuning } from './crew/tuning.js';
+export type { RailCrewTuning } from './crew/tuning.js';
 
 // Floor progression, narrative config, and transition framework
 export type { TransitionType, CelebrationSnapshot, FloorConfig, FloorAtmosphere, FloorId } from './floors.js';
@@ -127,8 +129,8 @@ export {
   bookkeeper, pressureCooker, contrarian,
   // FB-043 rail crew (IDs 31–52) — engine only until they're seeded
   wingman, hypeMan, roadie, understudy, bodyguard, middleChild,
-  fence, alchemist, arsonist, loanShark, collectLoanSharkDebts, LOAN_SHARK_INTEREST,
-  collector, apprentice, APPRENTICE_GRADUATES_AT, streaker, cannibal, feedCannibal, isEdible,
+  fence, alchemist, arsonist, loanShark, collectLoanSharkDebts,
+  collector, apprentice, streaker, cannibal, feedCannibal, isEdible,
   loner, unionRep, unionMembers, anchor, palindrome, isPalindromeRail,
   ringleader, insomniac, martyr, scapegoat,
 } from './crew/index.js';

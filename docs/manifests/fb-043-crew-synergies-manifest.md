@@ -1,0 +1,96 @@
+# Implementation Manifest: FB-043 Crew Synergies — "The Rail Is the Game"
+
+**Design doc:** `docs/design/fb-043-crew-synergies-design.md`
+**Status:** Phase 1 done locally (2026-10-18).
+
+**Rules:**
+- **Local only:** commit each phase locally; **nothing is pushed until Phase 9 is done and Mike signs off on the whole feature**.
+- Each phase ends at a 🛑 gate. `npm run typecheck`, `npm run build`, `npm run test` (+ the API integration suite when the server changes) before a phase is done.
+- After each phase: explicit test steps (Dev presets) + what to look for, **including a phone-width check** once anything is on screen.
+- **Phase 3 is a sign-off gate:** no new crew reaches a draft until Mike approves the sim numbers.
+- All crew / player references gender-neutral.
+
+---
+
+## Phase 1: The trigger / apply split (no behaviour change)
+1. `CrewMember` gains optional `trigger(ctx, rail)` + `apply(ctx, rollDice, rail)`; `execute` stays (≡ `trigger ? apply : unchanged`).
+2. All 30 crew split.
+3. `RailView` (slot, neighbours, who fired so far, empty slots, capacity) built per slot by `resolveCascade`.
+4. Cause links on events (`causeSlot`, the Mimic's `copyOfSlot`).
+5. Proof nothing moved: existing tests untouched, a golden master of crew + cascade output, the seeded economy sim.
+
+--- Implemented locally (2026-10-18):
+- **Types:** `RailView` / `RailSlotView` / `RailFireView` and the optional `trigger` / `apply` on `CrewMember` (`types.ts`); `ExecuteResult.causeSlot`.
+- **`crew/rail.ts`:** `runCrew()` (split → `trigger ? apply : unchanged`; otherwise `execute`; `this` stays the member), `SOLO_RAIL` (direct calls), `buildRailView()` (adjacent neighbours — an empty slot is not skipped; only the `unlockedSlots` active slots; `firedSoFar` is a snapshot).
+- **The 30 crew:** split; every `execute` is `runCrew(this, …)`. Triggers have no side effects and roll no dice. The Drunk Uncle triggers on every roll (his 33% is rolled in `apply`, so a copy rolls his luck again); the Floor Walker's last-shooter rule, the Mathlete's missing bet and the Physics Prof's range are declines inside `apply`. The Mechanic, Mimic and Old Pro never trigger.
+- **The cascade:** each slot fires through `runCrew` with its rail; the Mimic copies from its own seat (`copyOfSlot` = the copied slot); `causeSlot` passes through.
+- **Exports:** `runCrew`, `SOLO_RAIL`, `buildRailView` and the rail types.
+- **Tests:** `rail.test.ts` (16) — all 30 split; `execute ≡ trigger ? apply : unchanged` over 3,000 random turns; untriggered turns come back as the same object; passive crew never trigger; `runCrew` fallback + `this`; neighbours / ends / capacity / empties; the cascade's per-slot rail, snapshot, `firedSoFar`, Mimic's seat and `copyOfSlot`, `causeSlot`.
+- **Proof:** 511 → 527 shared tests, 177 API integration, typecheck clean. Golden master (4,000 single fires + 3,000 five-slot cascades with a fixed dice stream, before vs after): **identical** apart from the new `copyOfSlot` on 45 Mimic copies. Seeded economy sim (`SIM_SEED=7 SIM_N=400`): **identical** output.
+- **Found:** KI-085 — the Mimic goes silent for the rest of the run after copying a once-per-shooter save (Floor Walker / Lefty / Lucky Charm). Logged, not fixed (no behaviour change in this phase).
+---
+
+🛑 **Gate:** nothing to see in game — play a couple of normal runs to confirm crew behave exactly as before; decide the KI-085 fix.
+
+## Phase 2: The engine for rail crew + the 22 crew (hidden)
+1. Retriggers and forced fires in `resolveCascade` (Roadie, Ringleader) with the caps (3 fires per crew per roll, copy depth 3, no retrigger of a retrigger crew); events carry `retriggerOf`.
+2. Crew memory: a per-crew-member `memory` object in `runs.crew_slots` (serialise / hydrate), gone when the crew member leaves.
+3. The post-cascade tally (counts the roll's fires — Collector, Streaker, Anchor) and pub hooks (Cannibal feed, Loan Shark repayment at the clear, Apprentice graduation).
+4. `minFloor` on crew definitions, honoured by the draft.
+5. The 22 crew (IDs 31–52) in shared, unit-tested — **not seeded, not drafted**.
+6. Boss interplay at engine level: Bodyguard / Scapegoat in Le Prix's charm pick and the Emissary blackout (blacked-out crew must still occupy their slot — today the blackout passes empty slots), Insomniac and Sarge's clock (through `ruleOn`).
+
+🛑 **Gate:** unit tests for every new crew member and rule of the rail; existing behaviour still identical (golden master, seeded sim).
+
+## Phase 3: The sim (sign-off gate)
+1. The economy sim models the new crew, `minFloor`, Buy Another Round (price curve as a parameter) and rail strategies (each named combo as a draft plan + "random synergy").
+2. Metrics: clear rate per floor / whole run, variance, ceiling (p95 peak bankroll), how often and where each combo assembles, rounds bought per pub.
+3. Answer: the Loner's ceiling; Ringleader + Collector (+ Roadie); Buy Another Round's price (incl. the opening pub); early pieces stay near the mixed baseline.
+4. Tune; write up the numbers.
+
+🛑 **Gate:** Mike signs off the numbers and caps.
+
+## Phase 4: Buy Another Round + the first wave in the draft
+1. `POST /runs/:id/pub-draft/round` (charges, re-draws the non-guaranteed cards, saves the draft) + `runs.pub_rounds_bought` (reset with the draft). `GET /runs/:id/pub-draft` still never re-rolls.
+2. The pub button + price + the fresh-round moment.
+3. Seed + `CrewPortrait` tooltips for IDs 31–40; they enter the draft (the three Starters too).
+
+🛑 **Gate:** pub presets — buy rounds, price climbs and resets, refresh keeps the draft; hire the first wave.
+
+## Phase 5: The chain on the rail
+1. Links: a spark from the causing portrait to the next; retrigger echoes; copies show the copied face.
+2. Link sounds (rising per link); chain pacing.
+3. Memory counters on portraits.
+4. Pub "works with: Holly (slot 2)" hints.
+5. Chain bark pacing (first + last link; combo name instead once discovered).
+
+🛑 **Gate:** Feedback Loop / Bank presets — the chain reads at full speed and on a phone.
+
+## Phase 6: Second wave + the wacky ones
+1. Seed + tooltips for IDs 41–52; into the draft (honouring `minFloor`).
+2. The Cannibal's pub feed (UI + endpoint); the Loan Shark's collection at the clear; the Apprentice's graduation; the Martyr's exit.
+3. Boss interplay end to end (Le Prix, the Emissary, Sarge).
+
+🛑 **Gate:** presets for each new crew member and each boss interplay.
+
+## Phase 7: The Combo Book
+1. Signatures checked in the post-cascade tally; `users.discovered_combos`; `combos:discovered` socket; dev runs don't discover.
+2. COMBO DISCOVERED on the table; known combos flash their name.
+3. The third group in How to Play → Crew & Bosses (riddles, secrets, discovered details, "n / 14").
+
+🛑 **Gate:** discover each combo from its preset; the book on desktop + phone.
+
+## Phase 8: Unlocks, signature entrances, barks
+1. The 19 unlock conditions (`unlocks.ts`, with progress) incl. combo-discovery unlocks.
+2. Signature entrances for the 22 (shared kit; the two Legendaries full-length) + the hire flourish.
+3. Fire + moment barks (neighbour names).
+
+🛑 **Gate:** Dev Panel previews of every entrance; unlock a few for real.
+
+## Phase 9: Copy, presets, docs, validation
+1. Copy everywhere (`seed.ts`, `CrewPortrait`, `crew_framework.md`, help, Sal if needed).
+2. Dev presets per combo; a "discover" preview in the Dev Panel.
+3. A full-run sim validation on the shipped numbers.
+4. Docs: CLAUDE.md, backlog, design → Implemented.
+
+🛑 **Gate:** FB-043 complete → Mike reviews everything → push.

@@ -57,6 +57,9 @@ export type {
   TurnContextFlags,
   TurnContext,
   RollDiceFn,
+  RailView,
+  RailSlotView,
+  RailFireView,
   ExecuteResult,
   CrewMember,
   GameState,
@@ -82,6 +85,9 @@ export {
 // Clockwise Cascade sequencing engine
 export type { CascadeEvent, CascadeResult } from './cascade.js';
 export { resolveCascade } from './cascade.js';
+
+// The rail (FB-043) — the trigger / apply split + what a crew member sees of the rail
+export { runCrew, SOLO_RAIL, buildRailView } from './crew/rail.js';
 
 // Floor progression, narrative config, and transition framework
 export type { TransitionType, CelebrationSnapshot, FloorConfig, FloorAtmosphere, FloorId } from './floors.js';

@@ -19,6 +19,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 const HYPE_BOOST    = 0.75;  // FB-041: crew Hype ×1.5 (was 0.5)
 const ADDITIVE_MULT = 0.75;  // 0.75× the current marker's max bet
@@ -32,11 +33,11 @@ export const pressureCooker: CrewMember = {
   visualId:         'pressure_cooker',
   rarity:           'Starter',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
-    if (ctx.rollResult !== 'NO_RESOLUTION' || ctx.pointPhaseBlankStreak !== 4) {
-      return { context: ctx, newCooldown: 0 };
-    }
+  trigger(ctx: TurnContext): boolean {
+    return ctx.rollResult === 'NO_RESOLUTION' && ctx.pointPhaseBlankStreak === 4;
+  },
 
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     const newHype = Math.round((ctx.hype + HYPE_BOOST) * 10_000) / 10_000;
     const maxBet = ctx.crewCashBaseCents;  // FB-041: table max × the floor's crew-cash scale
     const additive = Math.round(ADDITIVE_MULT * maxBet / 100) * 100;
@@ -46,4 +47,9 @@ export const pressureCooker: CrewMember = {
       newCooldown: 0,
     };
   },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

@@ -12,6 +12,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 import { calculateBasePayouts, classifyDiceOutcome } from '../crapsEngine.js';
 
 export const physicsProfessor: CrewMember = {
@@ -23,22 +24,18 @@ export const physicsProfessor: CrewMember = {
   visualId:         'physics_prof',
   rarity:           'Rare',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
+  trigger(ctx: TurnContext): boolean {
     // No effect during come-out — no active point to nudge toward.
-    if (ctx.activePoint === null) {
-      return { context: ctx, newCooldown: 0 };
-    }
-
+    if (ctx.activePoint === null) return false;
     // No effect when the roll already hits the point — don't alter a winner.
-    if (ctx.diceTotal === ctx.activePoint) {
-      return { context: ctx, newCooldown: 0 };
-    }
-
+    if (ctx.diceTotal === ctx.activePoint) return false;
     // Only activates on paired dice (both dice showing the same face).
     // isHardway covers 4/6/8/10 pairs; we also handle [1,1] and [6,6].
-    if (ctx.dice[0] !== ctx.dice[1]) {
-      return { context: ctx, newCooldown: 0 };
-    }
+    return ctx.dice[0] === ctx.dice[1];
+  },
+
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
+    if (ctx.activePoint === null) return { context: ctx, newCooldown: 0 };  // narrows for a direct apply
 
     const currentValue = ctx.dice[0];
 
@@ -80,4 +77,8 @@ export const physicsProfessor: CrewMember = {
       newCooldown: 0,
     };
   },
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

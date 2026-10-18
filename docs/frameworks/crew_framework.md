@@ -31,6 +31,12 @@ Stakes (1:1 returns) are **never** amplified — only profit above stake is mult
 | `per_roll` | Countdown; cascade decrements each roll |
 | `per_shooter` | Binary (0=ready / 1=spent); resets when new shooter begins after SEVEN_OUT |
 
+### Trigger / Apply (FB-043)
+
+Every crew member is split into `trigger(ctx, rail)` — "would I fire on this turn?" (no side effects, no dice) — and `apply(ctx, rollDice, rail)` — what they do. `execute()` stays and is always `runCrew(this, …)` = `trigger ? apply : unchanged` (`crew/rail.ts`). `apply` may still decline when the effect is impossible (the Physics Prof can't nudge past 6; the Floor Walker doesn't refund on the last shooter). The Drunk Uncle triggers on every roll — his 33% is rolled in `apply`. The Mechanic, Mimic and Old Pro never trigger.
+
+The `rail` (`RailView`) is what a crew member sees of the crew around them during the cascade: their slot, the adjacent neighbours (an empty slot is **not** skipped), who fired so far this roll, the empty slots and the active slot count. Direct calls see `SOLO_RAIL`. The Mimic runs the copied crew member's trigger / apply **from its own seat**; its event carries `copyOfSlot`, and a fire caused by a neighbour carries `causeSlot`. New crew must implement `trigger` / `apply` (never only `execute`).
+
 ### Rarity Tiers
 
 | Rarity | Description | Hire cost (× cleared marker's max bet) |
@@ -319,7 +325,7 @@ Two player-facing copy fields are defined per crew member. The canonical strings
 | **Brief Description** | Copies the ability of the last crew member that fired. |
 | **Detailed Description** | The Mimic repeats the exact action of whichever crew member fired immediately before it in the cascade. Place it after your most valuable crew to double that effect. In slot 0 the Mimic does nothing — there's no prior crew to copy. Slot 4 is the sweet spot. |
 
-**Ability:** Copies the previous crew member's `execute()` call during the cascade. `execute()` is an intentional no-op; `cascade.ts` detects `member.id === MIMIC_ID` and substitutes `lastFiredMember.execute()`. Mimic in slot 0 does nothing (no prior crew). Best placed in slot 4 to double a high-value crew member.
+**Ability:** Copies the previous firing crew member's ability during the cascade. Its own `trigger` is always false; `cascade.ts` detects `member.id === MIMIC_ID` and runs `lastFiredMember`'s trigger / apply from the Mimic's seat (FB-043; the event carries `copyOfSlot`). Mimic in slot 0 does nothing (no prior crew). Best placed in slot 4 to double a high-value crew member.
 
 ---
 

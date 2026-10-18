@@ -19,6 +19,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext, HardwayBets } from '../types.js';
+import { runCrew } from './rail.js';
 
 /** The four hardway numbers and their corresponding bet field keys. */
 const HARDWAY_BET_KEY: Readonly<Record<number, keyof HardwayBets>> = {
@@ -38,7 +39,7 @@ export const mathlete: CrewMember = {
   visualId:         'mathlete',
   rarity:           'Rare',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
+  trigger(ctx: TurnContext): boolean {
     // Activates when: a soft roll of a hardway number would clear an active
     // hardway bet. In the deduct-on-placement model, losses return 0 (not
     // negative), so we detect the loss by checking the dice directly:
@@ -46,15 +47,15 @@ export const mathlete: CrewMember = {
     //   2. Dice total is a hardway number (4/6/8/10)
     //   3. Dice are NOT paired (it's a "soft" / "easy" roll)
     //   4. There's an active bet on that hardway number
-    if (ctx.rollResult === 'SEVEN_OUT') {
-      return { context: ctx, newCooldown: 0 };
-    }
-
-    if (!HARDWAY_NUMBERS.has(ctx.diceTotal) || ctx.isHardway) {
-      return { context: ctx, newCooldown: 0 };
-    }
-
+    if (ctx.rollResult === 'SEVEN_OUT') return false;
+    if (!HARDWAY_NUMBERS.has(ctx.diceTotal) || ctx.isHardway) return false;
     const betKey = HARDWAY_BET_KEY[ctx.diceTotal];
+    return betKey !== undefined && ctx.bets.hardways[betKey] !== 0;
+  },
+
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
+    const betKey = HARDWAY_BET_KEY[ctx.diceTotal];
+    // Can't protect what isn't there (a direct apply on a roll with no bet on it).
     if (betKey === undefined || ctx.bets.hardways[betKey] === 0) {
       return { context: ctx, newCooldown: 0 };
     }
@@ -77,4 +78,8 @@ export const mathlete: CrewMember = {
       newCooldown: 0,
     };
   },
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

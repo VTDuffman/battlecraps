@@ -24,6 +24,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 /** The Whale's flat payout multiplier, applied to any winning roll. */
 const PAYOUT_MULTIPLIER = 1.2;
@@ -68,22 +69,21 @@ export const whale: CrewMember = {
   visualId:         'whale',
   rarity:           'Legendary',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
+  trigger(ctx: TurnContext): boolean {
     // ── Activation Guard ────────────────────────────────────────────────────
     // The Whale only fires when there is at least one positive payout component.
     // We check all three base payouts. Note: a crew member earlier in the cascade
     // (e.g., Lefty) may have already flipped SEVEN_OUT → NO_RESOLUTION, which
     // could change a loss roll into a zero-resolution roll. The Whale correctly
     // reads the updated payouts from the modified ctx.
-    const hasWin =
+    return (
       ctx.basePassLinePayout > 0 ||
       ctx.baseOddsPayout     > 0 ||
-      ctx.baseHardwaysPayout > 0;
+      ctx.baseHardwaysPayout > 0
+    );
+  },
 
-    if (!hasWin) {
-      return { context: ctx, newCooldown: 0 };
-    }
-
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     // ── Ability Fires ────────────────────────────────────────────────────────
     // Push 1.2x onto the multipliers array. We must spread the existing array
     // to avoid mutating ctx.multipliers (which would break immutability).
@@ -95,4 +95,8 @@ export const whale: CrewMember = {
     // No cooldown — The Whale is always watching, always ready to amplify.
     return { context: newContext, newCooldown: 0 };
   },
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

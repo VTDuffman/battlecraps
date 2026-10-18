@@ -25,6 +25,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 export const mimic: CrewMember = {
   id:               13,
@@ -35,10 +36,18 @@ export const mimic: CrewMember = {
   visualId:         'mimic',
   rarity:           'Epic',
 
-  // No-op: the cascade handles the actual ability copying.
-  // This execute() is a safe fallback if Mimic is in slot 0 (no prior crew).
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
+  trigger(_ctx: TurnContext): boolean {
+    // Never fires as itself: the cascade runs the last-fired crew's
+    // trigger / apply in its place (slot 0, or nobody fired yet → nothing).
+    return false;
+  },
+
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     return { context: ctx, newCooldown: 0 };
+  },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
   },
 };
 

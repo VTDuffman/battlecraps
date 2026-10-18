@@ -15,6 +15,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 const ADDITIVE_MULT = 0.25;  // 0.25× the current marker's max bet
 
@@ -27,11 +28,11 @@ export const contrarian: CrewMember = {
   visualId:         'contrarian',
   rarity:           'Starter',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
-    if (ctx.previousRollTotal === null || ctx.diceTotal >= ctx.previousRollTotal) {
-      return { context: ctx, newCooldown: 0 };
-    }
+  trigger(ctx: TurnContext): boolean {
+    return ctx.previousRollTotal !== null && ctx.diceTotal < ctx.previousRollTotal;
+  },
 
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     const maxBet = ctx.crewCashBaseCents;  // FB-041: table max × the floor's crew-cash scale
     const additive = Math.round(ADDITIVE_MULT * maxBet / 100) * 100;
 
@@ -40,4 +41,9 @@ export const contrarian: CrewMember = {
       newCooldown: 0,
     };
   },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

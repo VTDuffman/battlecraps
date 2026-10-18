@@ -21,6 +21,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 export const oldPro: CrewMember = {
   id:               14,
@@ -32,8 +33,17 @@ export const oldPro: CrewMember = {
   rarity:           'Epic',
 
   // No-op: ability is applied server-side at bet-validation time.
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
+  trigger(_ctx: TurnContext): boolean {
+    // Passive: raises the bet ceiling (read by getMaxBet callers), never fires.
+    return false;
+  },
+
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     return { context: ctx, newCooldown: 0 };
+  },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
   },
 };
 

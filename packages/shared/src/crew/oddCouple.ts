@@ -12,6 +12,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 const HYPE_BOOST = 0.3;  // FB-041: crew Hype ×1.5 (was 0.2)
 
@@ -24,11 +25,11 @@ export const oddCouple: CrewMember = {
   visualId:         'odd_couple',
   rarity:           'Starter',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
-    if (ctx.dice[0] % 2 !== 1 || ctx.dice[1] % 2 !== 1) {
-      return { context: ctx, newCooldown: 0 };
-    }
+  trigger(ctx: TurnContext): boolean {
+    return ctx.dice[0] % 2 === 1 && ctx.dice[1] % 2 === 1;
+  },
 
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     const newHype = Math.round((ctx.hype + HYPE_BOOST) * 10_000) / 10_000;
 
     return {
@@ -36,4 +37,9 @@ export const oddCouple: CrewMember = {
       newCooldown: 0,
     };
   },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

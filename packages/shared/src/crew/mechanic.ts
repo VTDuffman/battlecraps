@@ -22,6 +22,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 export const mechanic: CrewMember = {
   id:              3,
@@ -32,9 +33,16 @@ export const mechanic: CrewMember = {
   visualId:        'mechanic',
   rarity:          'Legendary',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
-    // The freeze is applied in resolveRoll() before the cascade runs.
-    // Nothing to do here — return the context unchanged.
+  trigger(_ctx: TurnContext): boolean {
+    // The freeze is applied in resolveRoll() before the cascade runs (manual, via the API).
+    return false;
+  },
+
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     return { context: ctx, newCooldown: 0 };
+  },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
   },
 };

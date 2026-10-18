@@ -29,6 +29,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 export const drunkUncle: CrewMember = {
   id:               12,
@@ -39,7 +40,13 @@ export const drunkUncle: CrewMember = {
   visualId:         'drunk_uncle',
   rarity:           'Rare',
 
-  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+  trigger(_ctx: TurnContext): boolean {
+    // He considers every roll; his 33% is rolled when he acts (apply), so a
+    // copy or a forced fire rolls his luck again rather than skipping it.
+    return true;
+  },
+
+  apply(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
     // Roll the bonus dice (server-side RNG, separate from main game dice).
     const [d1, d2] = rollDice();
 
@@ -59,4 +66,8 @@ export const drunkUncle: CrewMember = {
       newCooldown: 0,
     };
   },
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

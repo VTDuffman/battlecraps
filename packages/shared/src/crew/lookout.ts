@@ -11,6 +11,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 const HYPE_BOOST = 0.30;  // FB-041: crew Hype ×1.5 (was 0.20)
 
@@ -23,11 +24,11 @@ export const lookout: CrewMember = {
   visualId:         'lookout',
   rarity:           'Starter',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
-    if (ctx.dice[0] !== 6 && ctx.dice[1] !== 6) {
-      return { context: ctx, newCooldown: 0 };
-    }
+  trigger(ctx: TurnContext): boolean {
+    return ctx.dice[0] === 6 || ctx.dice[1] === 6;
+  },
 
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     const newHype = Math.round((ctx.hype + HYPE_BOOST) * 10_000) / 10_000;
 
     return {
@@ -35,4 +36,9 @@ export const lookout: CrewMember = {
       newCooldown: 0,
     };
   },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

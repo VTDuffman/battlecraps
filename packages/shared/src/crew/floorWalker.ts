@@ -15,6 +15,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 export const floorWalker: CrewMember = {
   id:               5,
@@ -25,15 +26,15 @@ export const floorWalker: CrewMember = {
   visualId:         'floor_walker',
   rarity:           'Uncommon',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
+  trigger(ctx: TurnContext): boolean {
     // Only activates on a Seven Out when there is a Pass Line bet to protect.
     // In the deduct-on-placement model, losses return 0 (not negative) because
     // the stake was already deducted at bet placement. We detect a loss by
     // checking that a pass line bet exists — on SEVEN_OUT it is always lost.
-    if (ctx.rollResult !== 'SEVEN_OUT' || ctx.bets.passLine === 0) {
-      return { context: ctx, newCooldown: 0 };
-    }
+    return ctx.rollResult === 'SEVEN_OUT' && ctx.bets.passLine !== 0;
+  },
 
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     // Do not fire on the last shooter's seven-out. The run ends regardless,
     // and refunding the pass line on a terminal roll causes misleading feedback
     // (player sees money returned, then immediately hits GAME_OVER).
@@ -56,4 +57,8 @@ export const floorWalker: CrewMember = {
       newCooldown: 1,
     };
   },
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

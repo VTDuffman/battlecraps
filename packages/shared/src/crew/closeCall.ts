@@ -12,6 +12,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 const ADDITIVE_MULT = 0.35;  // 0.35× the current marker's max bet
 
@@ -24,11 +25,11 @@ export const closeCall: CrewMember = {
   visualId:         'close_call',
   rarity:           'Starter',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
-    if (Math.abs(ctx.dice[0] - ctx.dice[1]) !== 1) {
-      return { context: ctx, newCooldown: 0 };
-    }
+  trigger(ctx: TurnContext): boolean {
+    return Math.abs(ctx.dice[0] - ctx.dice[1]) === 1;
+  },
 
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     const maxBet = ctx.crewCashBaseCents;  // FB-041: table max × the floor's crew-cash scale
     const additive = Math.round(ADDITIVE_MULT * maxBet / 100) * 100;
 
@@ -37,4 +38,9 @@ export const closeCall: CrewMember = {
       newCooldown: 0,
     };
   },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

@@ -45,6 +45,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 export const luckyCharm: CrewMember = {
   id:               15,
@@ -55,11 +56,11 @@ export const luckyCharm: CrewMember = {
   visualId:         'lucky_charm',
   rarity:           'Rare',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
-    if (ctx.rollResult !== 'SEVEN_OUT') {
-      return { context: ctx, newCooldown: 0 };
-    }
+  trigger(ctx: TurnContext): boolean {
+    return ctx.rollResult === 'SEVEN_OUT';
+  },
 
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     // Guard: cascade.ts checks cooldownState before calling execute(), but
     // this internal check protects direct unit-test calls from bypassing that.
     if (this.cooldownState > 0) {
@@ -73,6 +74,10 @@ export const luckyCharm: CrewMember = {
       newCooldown: 1,
     };
   },
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };
 
 /** The crew ID used by resolveCascade() to identify and special-case The Lucky Charm. */

@@ -445,6 +445,58 @@ export interface ExecuteResult {
    * - For 'per_shooter' crew: 1 means "spent this shooter"; server resets to 0 on new shooter.
    */
   newCooldown: number;
+
+  /**
+   * FB-043: the slot whose fire caused this one (a crew member reacting to a
+   * neighbour). Copied onto the CascadeEvent as `causeSlot` so the client can
+   * draw the link and the server can detect combos. Omitted when nothing caused it.
+   */
+  causeSlot?: number;
+}
+
+// ---------------------------------------------------------------------------
+// THE RAIL (FB-043) — what a crew member can see of the crew around them
+// ---------------------------------------------------------------------------
+
+/** One slot of the rail as a crew member sees it. */
+export interface RailSlotView {
+  /** Crew ID in this slot. */
+  readonly crewId:   number;
+  /** That crew member's type (DICE / TABLE / PAYOUT / HYPE / WILDCARD). */
+  readonly category: AbilityCategory;
+}
+
+/** A crew member that fired earlier this roll (mirrors a CascadeEvent). */
+export interface RailFireView {
+  readonly slotIndex:    number;
+  readonly crewId:       number;
+  readonly contextDelta: Partial<TurnContext>;
+  readonly causeSlot?:   number;
+}
+
+/**
+ * A read-only view of the crew rail, handed to `trigger` / `apply` during the
+ * cascade. Built per slot by resolveCascade(); direct calls (tests) get
+ * `SOLO_RAIL` — a crew member alone on a one-slot rail.
+ *
+ * Neighbours are the ADJACENT slots inside the active rail: an empty slot is
+ * not skipped — it means no neighbour on that side.
+ */
+export interface RailView {
+  /** This crew member's slot. */
+  readonly slotIndex: number;
+  /** Active slots (`unlockedSlots` long), null where empty. */
+  readonly slots:     readonly (RailSlotView | null)[];
+  /** The adjacent slot to the left (fires earlier), or null. */
+  readonly left:      RailSlotView | null;
+  /** The adjacent slot to the right (fires later), or null. */
+  readonly right:     RailSlotView | null;
+  /** Crew who fired before this one this roll, in cascade order. */
+  readonly firedSoFar: readonly RailFireView[];
+  /** Empty slots on the active rail. */
+  readonly emptySlots: number;
+  /** Active slot count (`unlockedSlots`). */
+  readonly capacity:   number;
 }
 
 /**
@@ -495,6 +547,20 @@ export interface CrewMember {
    * @returns         An ExecuteResult with the new context and updated cooldown.
    */
   execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult;
+
+  /**
+   * FB-043 — the split form of the ability. `trigger` answers "would I fire on
+   * this turn?" (no side effects, no RNG); `apply` does the thing. For every crew
+   * member that defines them, `execute` ≡ `trigger ? apply : unchanged`
+   * (see `runCrew` in `crew/rail.ts`). Copies, retriggers and forced fires use
+   * `apply` directly. Optional so a bare `execute`-only member (test stubs)
+   * still works — the cascade falls back to `execute`.
+   *
+   * `apply` may still decline (return the context unchanged) when the effect is
+   * impossible (e.g. the Physics Prof can't nudge a die past 6).
+   */
+  trigger?(ctx: TurnContext, rail: RailView): boolean;
+  apply?(ctx: TurnContext, rollDice: RollDiceFn, rail: RailView): ExecuteResult;
 }
 
 // ---------------------------------------------------------------------------

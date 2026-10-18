@@ -16,6 +16,7 @@ import type { CrewMember, RollDiceFn, TurnContext } from './types.js';
 import type { BossRuleHooks, BossRuleState } from './bossRules/index.js';
 import type { BossRuleParams } from './config.js';
 import { MIMIC_ID } from './crew/mimic.js';
+import { buildRailView, runCrew } from './crew/rail.js';
 
 // ---------------------------------------------------------------------------
 // CASCADE EVENT — Emitted over WebSocket for each crew trigger
@@ -46,6 +47,16 @@ export interface CascadeEvent {
    * `crewId`. Used by The Mimic so its bark shows the copied crew's line.
    */
   barkCrewId?: number;
+  /**
+   * FB-043: when this fire was a copy (The Mimic), the slot of the crew member
+   * whose ability ran. Lets the client draw the copy and the server detect combos.
+   */
+  copyOfSlot?: number;
+  /**
+   * FB-043: the slot whose fire caused this one (a crew member reacting to a
+   * neighbour), from ExecuteResult.causeSlot. Omitted when nothing caused it.
+   */
+  causeSlot?: number;
 
   /**
    * The fields of TurnContext that changed as a result of this crew firing.
@@ -163,7 +174,9 @@ function computeContextDelta(before: TurnContext, after: TurnContext): Partial<T
  * Iterates over crew slots 0 → 4 in order. For each active (non-null) crew member:
  *   1. Checks if the crew member is on cooldown. If so, manages their cooldown
  *      state and skips to the next slot (no ability fires, no event emitted).
- *   2. Calls member.execute(currentCtx, rollDice) to apply their ability.
+ *   2. Fires them through runCrew(): trigger(ctx, rail) ? apply(ctx, rollDice, rail)
+ *      (or execute() for a member without the split), with the rail as this
+ *      slot sees it (FB-043 — neighbours, who fired so far, empty slots).
  *   3. Captures the new context and computes the delta for the WebSocket event.
  *   4. Records the updated cooldown state in the output array.
  *
@@ -191,9 +204,13 @@ export function resolveCascade(
   // Build a mutable copy of the slots array for updated cooldown states.
   const updatedCrewSlots: (CrewMember | null)[] = [...crewSlots];
 
-  // Mimic tracking: remember the last crew member whose execute() actually ran.
-  // The Mimic (id=13) calls this crew's execute() instead of its own no-op.
+  // Mimic tracking: remember the last crew member who actually fired (and their
+  // slot). The Mimic (id=13) runs this crew's ability instead of its own no-op.
   let lastFiredMember: CrewMember | null = null;
+  let lastFiredSlot = -1;
+
+  // FB-043: the rail each slot sees covers the active slots (unlockedSlots).
+  const railCapacity = initialCtx.unlockedSlots;
 
   // ctx "flows" through the cascade — each crew member receives the version
   // modified by all previous crew members, in slot order.
@@ -226,16 +243,18 @@ export function resolveCascade(
     // ── Snapshot context BEFORE any modification for this slot ──────────
     const prevCtx = ctx;
 
-    // ── Mimic: substitute the last-fired crew's execute() ────────────────
-    // If Mimic is in slot i and a prior crew fired, we call the prior crew's
-    // execute() instead of Mimic's no-op. Mimic's own cooldown is still tracked.
+    // ── Mimic: substitute the last-fired crew's ability ──────────────────
+    // If Mimic is in slot i and a prior crew fired, we run the prior crew's
+    // trigger / apply instead of Mimic's no-op — from the Mimic's seat on the
+    // rail. Mimic's own cooldown is still tracked.
     let effectiveMember: CrewMember = member;
     if (member.id === MIMIC_ID && lastFiredMember !== null) {
       effectiveMember = lastFiredMember;
     }
 
     // ── Fire the ability ──────────────────────────────────────────────────
-    const result  = effectiveMember.execute(ctx, rollDice);
+    const rail    = buildRailView(crewSlots, railCapacity, i, [...events]);
+    const result  = runCrew(effectiveMember, ctx, rollDice, rail);
     ctx           = result.context;
 
     // Record cooldown — always based on the ACTUAL slot member (not effectiveMember).
@@ -248,7 +267,9 @@ export function resolveCascade(
       // Mimic never updates lastFiredMember (prevents chaining between Mimics).
       if (member.id !== MIMIC_ID) {
         lastFiredMember = member;
+        lastFiredSlot   = i;
       }
+      const copied = member.id === MIMIC_ID && effectiveMember !== member;
 
       events.push({
         slotIndex:    i,
@@ -256,9 +277,8 @@ export function resolveCascade(
         crewName:     member.name,
         contextDelta: delta,
         // Mimic borrows the copied crew's bark so the player hears the right line.
-        ...(member.id === MIMIC_ID && effectiveMember !== member
-          ? { barkCrewId: effectiveMember.id }
-          : {}),
+        ...(copied ? { barkCrewId: effectiveMember.id, copyOfSlot: lastFiredSlot } : {}),
+        ...(result.causeSlot !== undefined ? { causeSlot: result.causeSlot } : {}),
       });
     }
   }

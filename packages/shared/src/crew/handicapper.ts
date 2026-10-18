@@ -16,6 +16,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 export const handicapper: CrewMember = {
   id:               26,
@@ -26,11 +27,11 @@ export const handicapper: CrewMember = {
   visualId:         'handicapper',
   rarity:           'Starter',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
-    if (ctx.rollResult !== 'POINT_SET') {
-      return { context: ctx, newCooldown: 0 };
-    }
+  trigger(ctx: TurnContext): boolean {
+    return ctx.rollResult === 'POINT_SET';
+  },
 
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     // The point being set is this roll's total (4, 5, 6, 8, 9 or 10).
     const point = ctx.diceTotal;
 
@@ -51,4 +52,9 @@ export const handicapper: CrewMember = {
       newCooldown: 0,
     };
   },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

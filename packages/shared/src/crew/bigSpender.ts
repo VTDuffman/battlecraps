@@ -12,6 +12,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 const ADDITIVE_MULT = 0.75;  // 0.75× the current marker's max bet
 
@@ -24,12 +25,12 @@ export const bigSpender: CrewMember = {
   visualId:         'big_spender',
   rarity:           'Uncommon',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
+  trigger(ctx: TurnContext): boolean {
     // Only activates when a hardway bet has won this roll.
-    if (ctx.baseHardwaysPayout <= 0) {
-      return { context: ctx, newCooldown: 0 };
-    }
+    return ctx.baseHardwaysPayout > 0;
+  },
 
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     const maxBet = ctx.crewCashBaseCents;  // FB-041: table max × the floor's crew-cash scale
     const additive = Math.round(ADDITIVE_MULT * maxBet / 100) * 100;
 
@@ -38,4 +39,9 @@ export const bigSpender: CrewMember = {
       newCooldown: 0,
     };
   },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

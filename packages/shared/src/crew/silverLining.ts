@@ -11,6 +11,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 const HYPE_BOOST = 0.6;  // FB-041: crew Hype ×1.5 (was 0.4)
 
@@ -23,11 +24,11 @@ export const silverLining: CrewMember = {
   visualId:         'silver_lining',
   rarity:           'Starter',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
-    if (ctx.rollResult !== 'CRAPS_OUT') {
-      return { context: ctx, newCooldown: 0 };
-    }
+  trigger(ctx: TurnContext): boolean {
+    return ctx.rollResult === 'CRAPS_OUT';
+  },
 
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     const newHype = Math.round((ctx.hype + HYPE_BOOST) * 10_000) / 10_000;
 
     return {
@@ -35,4 +36,9 @@ export const silverLining: CrewMember = {
       newCooldown: 0,
     };
   },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

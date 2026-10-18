@@ -18,6 +18,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 const HYPE_BOOST = 0.25;  // FB-041: crew Hype ×1.5, rounded up (was 0.15)
 
@@ -30,12 +31,12 @@ export const hypeTrainHolly: CrewMember = {
   visualId:         'hype_train_holly',
   rarity:           'Uncommon',
 
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
+  trigger(ctx: TurnContext): boolean {
     // Only activates on a POINT_HIT — when the shooter makes their point.
-    if (ctx.rollResult !== 'POINT_HIT') {
-      return { context: ctx, newCooldown: 0 };
-    }
+    return ctx.rollResult === 'POINT_HIT';
+  },
 
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     // Round to 4 decimal places to prevent float accumulation errors.
     const newHype = Math.round((ctx.hype + HYPE_BOOST) * 10_000) / 10_000;
 
@@ -44,4 +45,9 @@ export const hypeTrainHolly: CrewMember = {
       newCooldown: 0,
     };
   },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

@@ -15,6 +15,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 import { calculateBasePayouts, classifyDiceOutcome } from '../crapsEngine.js';
 
 /**
@@ -56,13 +57,13 @@ export const lefty: CrewMember = {
   visualId:         'lefty',
   rarity:           'Epic',
 
-  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+  trigger(ctx: TurnContext): boolean {
     // ── Activation Guard ────────────────────────────────────────────────────
     // Lefty only cares about seven-outs. All other results pass through silently.
-    if (ctx.rollResult !== 'SEVEN_OUT') {
-      return { context: ctx, newCooldown: 0 };
-    }
+    return ctx.rollResult === 'SEVEN_OUT';
+  },
 
+  apply(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
     // Guard: the cascade checks cooldownState before calling execute(), but
     // this internal check protects direct unit-test calls from bypassing that.
     if (this.cooldownState > 0) {
@@ -122,4 +123,8 @@ export const lefty: CrewMember = {
     // The server resets it to 0 when GameState.shooters decrements.
     return { context: newContext, newCooldown: 1 };
   },
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

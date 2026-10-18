@@ -1972,3 +1972,19 @@ Lefty sets `flags.sevenOutBlocked` whenever he re-rolls — even when the re-rol
 
 **Fix applied:**
 A shooter survives a Seven-Out only if Lefty's re-roll escapes the 7 (then the result isn't SEVEN_OUT at all) or The Covenant saves it (FB-036). The flag now only drives his animation. Confirmed with the designer that this is the intended Lefty. Integration tests: Lefty fails → shooter lost; Lefty fails → The Covenant catches it; Lefty succeeds → The Covenant is kept.
+
+---
+
+## KI-085 — The Mimic goes silent for the rest of the run after copying a once-per-shooter save
+
+**Area:** `packages/shared/src/cascade.ts` (Mimic cooldown), `apps/api/src/routes/rolls.ts` (`serialiseCrewSlots`)
+**Severity:** Medium (an Epic crew member stops working for the rest of the run — no error, no sign)
+**Status:** Open — found 2026-10-18 during FB-043 Phase 1; not fixed there (Phase 1 changes no behaviour)
+**Source:** Code reading during the FB-043 trigger / apply split; reproduced on the real engine
+
+**Issue:**
+When the Mimic copies a crew member whose save is once per shooter — Floor Walker, Lefty, Lucky Charm — its slot records that crew member's returned cooldown (1 = spent). The Mimic's own cooldown type is `none`, so nothing ever resets it: the cascade only counts down `per_roll` and the server only resets `per_shooter` at a new shooter. The Mimic skips every roll after that, for the rest of the run (or until it's replaced at a pub).
+
+**Repro:** Floor Walker in slot 1, the Mimic in slot 2, pass line up, 7-out with shooters left → both fire. Next shooter, put the Shark in slot 1 and hit the point three times: only the Shark fires; the Mimic's cooldown stays 1.
+
+**Fix options:** (a) the Mimic copies the save but keeps its own cooldown (0 — it can copy a save every time one fires); (b) the Mimic's copy is spent like the original and reset at the next shooter (treat the Mimic as `per_shooter` when it copied one). (b) matches the copied crew's rules; (a) is simpler. Decide with the designer.

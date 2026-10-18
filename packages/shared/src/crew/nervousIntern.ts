@@ -22,6 +22,7 @@
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
+import { runCrew } from './rail.js';
 
 /** The Hype additive bonus granted on each qualifying roll. */
 const HYPE_BONUS = 0.45;  // FB-041: crew Hype ×1.5 (was 0.30)
@@ -61,15 +62,15 @@ export const nervousIntern: CrewMember = {
   // to generate new dice. The underscore prefix silences the TypeScript
   // "unused parameter" warning while keeping the signature consistent with
   // the CrewMember interface contract.
-  execute(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
+  trigger(ctx: TurnContext): boolean {
     // ── Activation Guard ────────────────────────────────────────────────────
     // Only activates on a Natural (7 or 11 on the come-out).
     // Does NOT activate on a Point Hit, even though a 7 elsewhere is involved —
     // RollResult.NATURAL is strictly the come-out variant.
-    if (ctx.rollResult !== 'NATURAL') {
-      return { context: ctx, newCooldown: 0 };
-    }
+    return ctx.rollResult === 'NATURAL';
+  },
 
+  apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {
     // ── Ability Fires ────────────────────────────────────────────────────────
     // Boost Hype by the fixed amount. Because this modifies ctx.hype directly,
     // the boosted value is immediately available to all subsequent crew members
@@ -83,4 +84,9 @@ export const nervousIntern: CrewMember = {
     // No cooldown — The Nervous Intern fires on every Natural, every time.
     return { context: newContext, newCooldown: 0 };
   },
+
+  execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
+    return runCrew(this, ctx, rollDice);
+  },
+
 };

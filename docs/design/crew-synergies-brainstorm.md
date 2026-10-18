@@ -1,5 +1,7 @@
 # BattleCraps — Crew Synergies & Combo Brainstorm
 
+> **Superseded (2026-10-18)** by `fb-043-crew-synergies-design.md`. This brainstorm predates the boss redesigns (FB-030–FB-040) and FB-041; kept for reference.
+
 > **Context:** This document covers synergies between the existing 30 crew (IDs 1–30) and the proposed 30 new crew (IDs 31–60) documented in `crew-expansion-brainstorm.md`. Not all new crew are implemented yet — treat this as a design reference.
 
 ---

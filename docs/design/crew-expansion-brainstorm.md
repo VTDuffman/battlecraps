@@ -1,5 +1,7 @@
 # BattleCraps — Crew Expansion Brainstorm (IDs 31–60)
 
+> **Superseded (2026-10-18)** by `fb-043-crew-synergies-design.md`. This brainstorm predates the boss redesigns (FB-030–FB-040) and FB-041; kept for reference.
+
 > **Status:** Brainstorm only. No implementation decisions made.
 > **Goal:** Break dominant strategies, enable new archetypes, get weird.
 > **Prepared:** 2026-05-19

@@ -1992,3 +1992,16 @@ Three changes fix them:
 ### Solution
 
 Boss trackers are squeezed into the header and status section, while the felt below (the floor logo, the dice travel zone) does little — worst on a phone. In boss rooms the tracker replaces the floor logo and sits **under glass, set into the felt**; the dice fly over it on every throw. Sarge's clock moves too; The Foreman's register moves, leaving a small Cut readout. **Mme. Le Prix traps the charmed crew member under the glass.** The Architect waits for FB-040.
+
+---
+
+## FB-043 — Crew Synergies: "The Rail Is the Game"
+
+**Type:** Feature (22 new crew + engine)
+**Area:** `packages/shared/src/cascade.ts`, `types.ts` (`CrewMember`), `crew/`, `apps/api/src/routes/rolls.ts` + `recruit.ts`, `apps/api/src/db/seed.ts`, `apps/web/src/components/CrewPortrait.tsx` + the crew rail, `PubScreen`
+**Status:** Designed (2026-10-18) — brainstorm agreed (add on top, keep the rule-breakers); pending sim tuning + manifest
+**Design:** `docs/design/fb-043-crew-synergies-design.md`
+
+### Solution
+
+Every current crew member watches the dice, so the game stays about craps outcomes. Like Balatro's jokers, 22 new crew (IDs 31–52) read the **rail** instead: the crew to their left, who fired this roll, empty slots, the types on the rail. Neighbours (Wingman, Hype Man, Roadie, Understudy, Bodyguard, Middle Child), converters (Fence, Alchemist, Arsonist, Loan Shark), scaling (Collector, Apprentice, Streaker, Cannibal), rail shape (Loner, Union Rep, Anchor, Palindrome) and rule-breakers (Ringleader, Insomniac, Martyr, Scapegoat). Engine: a trigger / effect split for every crew member, a read-only rail view, retriggers, crew memory, a post-cascade tally and a pub hook. Tuned with the economy sim on the real engine.

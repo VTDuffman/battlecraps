@@ -23,7 +23,8 @@ export interface RailCrewTuning {
   apprentice:  { graduatesAt: number };
   /** `capStreak`: the longest streak that counts (null = no cap). */
   streaker:    { busyRoll: number; perRoll: number; capStreak: number | null };
-  cannibal:    { mealScale: number };
+  /** `eatsSaves`: the Cannibal may eat a save (once per shooter, at full strength — 2026-10-19 rework). */
+  cannibal:    { mealScale: number; eatsSaves: boolean };
   /** `cap`: the biggest Loner multiplier (null = no cap). */
   loner:       { perEmpty: number; cap: number | null };
   unionRep:    { hypePerMember: number };
@@ -33,7 +34,20 @@ export interface RailCrewTuning {
    * `forcedScale`: how strongly a forced fire lands (1 = as the crew member's own);
    * `alsoNaturals`: the Ringleader forces on a Natural too, not just a Point Hit.
    */
-  ringleader:  { forcedScale: number; alsoNaturals: boolean };
+  /** `forceSaves`: on a 7-out every save on the rail fires, even a spent one (2026-10-19 rework). */
+  ringleader:  { forcedScale: number; alsoNaturals: boolean; forceSaves: boolean };
+  /**
+   * `needFires`: crew who must fire before them on the 7-out for the escape;
+   * `blocksRoom`: an escape builds no Architect room ("he can't rebuild what got away").
+   */
+  /** `mode`: 'fires' (3+ crew before them) or 'hype' (any 7-out at `hypeAt` or more). */
+  getaway:     { needFires: number; blocksRoom: boolean; mode: 'fires' | 'hype'; hypeAt: number };
+  /** Bail = `bailMult` × the max bet × `growth`^(bails already posted this marker). */
+  /** `lastShooterOnly`: bail only for the last shooter, at most once a marker. */
+  bailBondsman: { bailMult: number; growth: number; lastShooterOnly: boolean };
+  /** Boss rolls taken off per Fixer fire (own or copied). */
+  /** `restOfShooter`: a fire takes the boss's rule off for the rest of that shooter. */
+  fixer:       { rollsPerFire: number; restOfShooter: boolean };
   palindrome:  { mult: number };
   martyr:      { boostPct: number };
   scapegoat:   { hazardPayMult: number };
@@ -56,11 +70,14 @@ export const DEFAULT_RAIL_CREW_TUNING: Readonly<RailCrewTuning> = Object.freeze(
   collector:   { perFireHundredths: 1, capHundredths: null },
   apprentice:  { graduatesAt: 15 },
   streaker:    { busyRoll: 3, perRoll: 0.1, capStreak: null },
-  cannibal:    { mealScale: 1.5 },
+  cannibal:    { mealScale: 1.5, eatsSaves: true },
   loner:       { perEmpty: 1.5, cap: null },
   unionRep:    { hypePerMember: 0.05 },
   anchor:      { perFire: 0.5 },
-  ringleader:  { forcedScale: 1, alsoNaturals: false },
+  ringleader:  { forcedScale: 1, alsoNaturals: false, forceSaves: true },
+  getaway:     { needFires: 3, blocksRoom: false, mode: 'fires' as 'fires' | 'hype', hypeAt: 3.0 },
+  bailBondsman: { bailMult: 1, growth: 2, lastShooterOnly: false },
+  fixer:       { rollsPerFire: 1, restOfShooter: false },
   palindrome:  { mult: 2 },
   martyr:      { boostPct: 25 },
   scapegoat:   { hazardPayMult: 0.1 },

@@ -16,6 +16,7 @@ import {
   INSOMNIAC_ID, LOAN_SHARK_ID, MIDDLE_CHILD_ID, MIMIC_CREW_ID, RETRIGGER_IDS, RINGLEADER_ID, ROADIE_ID,
   STREAKER_ID, UNCOPYABLE_IDS, UNDERSTUDY_ID, UNFORCED_IDS, UNION_REP_ID, WINGMAN_ID, LUCKY_CHARM_CREW_ID,
   INEDIBLE_IDS, MECHANIC_ID, OLD_PRO_CREW_ID, BODYGUARD_ID, SCAPEGOAT_ID, MARTYR_ID, LONER_ID, PALINDROME_ID,
+  GETAWAY_DRIVER_ID, BAIL_BONDSMAN_ID, SAVE_IDS,
 } from './ids.js';
 
 /** Crew whose ability adds Hype. */
@@ -24,8 +25,13 @@ export const HYPE_GAINER_IDS: ReadonlySet<number> = new Set([10, 11, 12, 15, 16,
 export const CASH_GAINER_IDS: ReadonlySet<number> = new Set([4, 6, 7, 8, 17, 18, 23, 24, 25, 28, 29, 30, WINGMAN_ID, FENCE_ID, LOAN_SHARK_ID, ANCHOR_ID]);
 /** Crew who count rolls (the Insomniac doubles their blanks). */
 export const COUNTER_IDS: ReadonlySet<number> = new Set([28, 29, STREAKER_ID]);
+/** Crew who fire on a 7-out — what the Getaway Driver needs before them. */
+export const SEVEN_OUT_FIRER_IDS: ReadonlySet<number> = new Set([1, 5, 15, 27, 39]);
+/** Money engines (cash and multipliers) — what makes bail affordable. */
+const MONEY_IDS: ReadonlySet<number> = new Set([...CASH_GAINER_IDS, 9, 38, 41, 43, 45, 48]);
+
 /** Crew who never fire on their own (nothing to copy, count or force). */
-const PASSIVE_IDS: ReadonlySet<number> = new Set([MECHANIC_ID, OLD_PRO_CREW_ID, BODYGUARD_ID, SCAPEGOAT_ID, INSOMNIAC_ID, APPRENTICE_ID, LONER_ID, PALINDROME_ID]);
+const PASSIVE_IDS: ReadonlySet<number> = new Set([MECHANIC_ID, OLD_PRO_CREW_ID, BODYGUARD_ID, SCAPEGOAT_ID, INSOMNIAC_ID, APPRENTICE_ID, LONER_ID, PALINDROME_ID, BAIL_BONDSMAN_ID]);
 
 const active = (b: CrewMember): boolean => !PASSIVE_IDS.has(b.id);
 const copyable = (b: CrewMember): boolean => active(b) && !UNCOPYABLE_IDS.has(b.id);
@@ -45,10 +51,12 @@ const FEEDS_ON: Readonly<Record<number, (b: CrewMember) => boolean>> = {
   [COLLECTOR_ID]:    (b) => active(b) && b.id !== COLLECTOR_ID,
   [APPRENTICE_ID]:   (b) => copyable(b),
   [STREAKER_ID]:     (b) => active(b) && b.id !== STREAKER_ID,
-  [CANNIBAL_ID]:     (b) => b.abilityCategory !== 'DICE' && !INEDIBLE_IDS.has(b.id),
+  [CANNIBAL_ID]:     (b) => SAVE_IDS.has(b.id) || (b.abilityCategory !== 'DICE' && !INEDIBLE_IDS.has(b.id)),
   [UNION_REP_ID]:    (b) => b.abilityCategory === 'HYPE' && b.id !== UNION_REP_ID,
   [ANCHOR_ID]:       (b) => CASH_GAINER_IDS.has(b.id) && b.id !== ANCHOR_ID,
-  [RINGLEADER_ID]:   (b) => b.abilityCategory !== 'DICE' && !UNFORCED_IDS.has(b.id),
+  [RINGLEADER_ID]:   (b) => SAVE_IDS.has(b.id) || (b.abilityCategory !== 'DICE' && !UNFORCED_IDS.has(b.id)),
+  [GETAWAY_DRIVER_ID]: (b) => SEVEN_OUT_FIRER_IDS.has(b.id),
+  [BAIL_BONDSMAN_ID]:  (b) => MONEY_IDS.has(b.id),
   [INSOMNIAC_ID]:    (b) => COUNTER_IDS.has(b.id),
 };
 

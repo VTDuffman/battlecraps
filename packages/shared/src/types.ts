@@ -167,6 +167,12 @@ export interface TurnContextFlags {
    */
   martyrSaved?: boolean;
 
+  /**
+   * FB-043: The Getaway Driver — the shooter escapes this Seven-Out (bets lost,
+   * shooter kept), as a Covenant save does.
+   */
+  escaped?: boolean;
+
 }
 
 /**

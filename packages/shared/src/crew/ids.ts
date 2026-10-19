@@ -49,6 +49,7 @@ export const UNFORCED_IDS: ReadonlySet<number> = new Set([
   LEFTY_ID, MECHANIC_ID, MATHLETE_ID, FLOOR_WALKER_ID, MIMIC_CREW_ID, OLD_PRO_CREW_ID, LUCKY_CHARM_CREW_ID,
   ROADIE_ID, UNDERSTUDY_ID, BODYGUARD_ID, MIDDLE_CHILD_ID, RINGLEADER_ID, INSOMNIAC_ID, MARTYR_ID, SCAPEGOAT_ID,
   APPRENTICE_ID, LONER_ID, UNION_REP_ID, ANCHOR_ID, PALINDROME_ID,
+  53, 54, 55,   // the Getaway Driver, the Bail Bondsman, the Fixer
 ]);
 
 /**
@@ -58,6 +59,7 @@ export const UNFORCED_IDS: ReadonlySet<number> = new Set([
  */
 export const UNCOPYABLE_IDS: ReadonlySet<number> = new Set([
   MARTYR_ID, APPRENTICE_ID, CANNIBAL_ID, RINGLEADER_ID, BODYGUARD_ID, INSOMNIAC_ID, SCAPEGOAT_ID,
+  54,           // the Bail Bondsman (passive)
 ]);
 
 /**
@@ -66,4 +68,13 @@ export const UNCOPYABLE_IDS: ReadonlySet<number> = new Set([
  */
 export const INEDIBLE_IDS: ReadonlySet<number> = new Set([
   ...UNFORCED_IDS, ...UNCOPYABLE_IDS, CANNIBAL_ID, COLLECTOR_ID, STREAKER_ID, ARSONIST_ID, LOAN_SHARK_ID,
+  53, 54, 55,
 ]);
+
+// ── FB-043 survival Legendaries (2026-10-19) ────────────────────────────────
+export const GETAWAY_DRIVER_ID = 53;
+export const BAIL_BONDSMAN_ID  = 54;
+export const FIXER_ID          = 55;
+
+/** The saves — what the reworked Ringleader forces on a 7-out, and the Cannibal may eat. */
+export const SAVE_IDS: ReadonlySet<number> = new Set([LEFTY_ID, FLOOR_WALKER_ID, LUCKY_CHARM_CREW_ID, MARTYR_ID]);

@@ -273,7 +273,7 @@ describe('The Cannibal', () => {
     expect(r.finalContext.additives).toBe(9800);   // 6,500 × 1.5 = 9,750 → to the dollar
   });
 
-  it('eats the crew to their right at a pub — never a DICE crew member', () => {
+  it('eats the crew to their right at a pub — a save, but no other DICE crew member', () => {
     const slots = [{ crewId: crew.cannibal.id, cooldownState: 0 }, { crewId: crew.shark.id, cooldownState: 0 }];
     const ok = feedCannibal(slots, 0, 5);
     expect(ok).toMatchObject({ ok: true, eatenCrewId: crew.shark.id });
@@ -281,7 +281,8 @@ describe('The Cannibal', () => {
       expect(ok.slots[1]).toBeNull();
       expect(ok.slots[0]!.memory).toEqual({ eaten: [crew.shark.id] });
     }
-    expect(feedCannibal([{ crewId: crew.cannibal.id, cooldownState: 0 }, { crewId: crew.lefty.id, cooldownState: 0 }], 0, 5).ok).toBe(false);
+    expect(feedCannibal([{ crewId: crew.cannibal.id, cooldownState: 0 }, { crewId: crew.lefty.id, cooldownState: 0 }], 0, 5).ok).toBe(true);    // a save (2026-10-19 rework)
+    expect(feedCannibal([{ crewId: crew.cannibal.id, cooldownState: 0 }, { crewId: crew.physicsProfessor.id, cooldownState: 0 }], 0, 5).ok).toBe(false);
     expect(feedCannibal([{ crewId: crew.cannibal.id, cooldownState: 0 }, null], 0, 5).ok).toBe(false);
   });
 });
@@ -483,8 +484,8 @@ describe('minFloor — the breaking pieces arrive late', () => {
     expect(isDraftableOnFloor(999, 1)).toBe(true);
   });
 
-  it('the registry knows all 52', () => {
-    for (let id = 1; id <= 52; id++) expect(getCrewTemplate(id)?.id).toBe(id);
+  it('the registry knows all 55', () => {
+    for (let id = 1; id <= 55; id++) expect(getCrewTemplate(id)?.id).toBe(id);
   });
 });
 
@@ -567,7 +568,8 @@ describe('works with', () => {
     expect(worksWith(crew.insomniac.id, crew.bookkeeper.id)).toBe(true);
     expect(worksWith(crew.roadie.id, crew.lefty.id)).toBe(false);          // never a DICE crew member
     expect(worksWith(crew.cannibal.id, crew.shark.id)).toBe(true);
-    expect(worksWith(crew.cannibal.id, crew.lefty.id)).toBe(false);        // inedible
+    expect(worksWith(crew.cannibal.id, crew.lefty.id)).toBe(true);         // a save — edible (rework)
+    expect(worksWith(crew.cannibal.id, crew.physicsProfessor.id)).toBe(false);
     expect(worksWith(crew.shark.id, crew.whale.id)).toBe(false);           // two classic crew: no rule links them
     expect(worksWith(crew.loner.id, crew.shark.id)).toBe(false);           // rail-shape: no partner
   });
@@ -598,5 +600,90 @@ describe('the Ringleader knobs (late-buff sim)', () => {
     } finally {
       resetRailCrewTuning();
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The survival Legendaries (2026-10-19)
+// ---------------------------------------------------------------------------
+
+import { postBail } from '../crew/bailBondsman.js';
+import { fixRollsGranted } from '../crew/fixer.js';
+
+describe('The Getaway Driver', () => {
+  it('escapes a 7-out when 3 crew fired before them', () => {
+    // Mirror (any 7), Lucky Charm (7-out), Floor Walker (7-out, Pass Line up) — then the Driver.
+    const r = resolveCascade([crew.mirror, crew.luckyCharm, crew.floorWalker, crew.getawayDriver], sevenOut({ unlockedSlots: 4 }), neverCalledRng);
+    expect(r.finalContext.flags.escaped).toBe(true);
+    expect(r.events.at(-1)).toMatchObject({ crewId: crew.getawayDriver.id, signal: 'GETAWAY' });
+  });
+  it('not with fewer, nor from the left end', () => {
+    expect(resolveCascade([crew.mirror, crew.luckyCharm, crew.getawayDriver], sevenOut(), neverCalledRng).finalContext.flags.escaped).toBeUndefined();
+    expect(resolveCascade([crew.getawayDriver, crew.mirror, crew.luckyCharm, crew.floorWalker], sevenOut({ unlockedSlots: 4 }), neverCalledRng).finalContext.flags.escaped).toBeUndefined();
+  });
+});
+
+describe('The Bail Bondsman', () => {
+  const rail = (memory?: CrewMemory) => [{ crewId: 8, cooldownState: 0 }, { crewId: crew.bailBondsman.id, cooldownState: 0, ...(memory ? { memory } : {}) }];
+  it('posts bail at 1× the max bet, doubling within a marker', () => {
+    const first = postBail(rail(), 5, new Set(), 20, 300_000, 1_000_000, 50_000);
+    expect(first).toMatchObject({ posted: true, costCents: 300_000, slot: 1 });
+    if (!first.posted) return;
+    const second = postBail(first.slots, 5, new Set(), 20, 300_000, 1_000_000, 50_000);
+    expect(second).toMatchObject({ posted: true, costCents: 600_000 });
+    // A new marker starts the price again.
+    expect(postBail(first.slots, 5, new Set(), 21, 300_000, 1_000_000, 50_000)).toMatchObject({ costCents: 300_000 });
+  });
+  it("won't post bail it can't afford (keeps the next min bet), or while benched", () => {
+    expect(postBail(rail(), 5, new Set(), 20, 300_000, 320_000, 50_000).posted).toBe(false);
+    expect(postBail(rail(), 5, new Set([1]), 20, 300_000, 1_000_000, 50_000).posted).toBe(false);
+  });
+});
+
+describe('The Fixer', () => {
+  it('each fire — own, retriggered, copied — takes a boss roll off', () => {
+    const retrig = resolveCascade([crew.fixer, crew.roadie], pointHit(), neverCalledRng);
+    expect(fixRollsGranted(retrig.events, [crew.fixer.id, crew.roadie.id])).toBe(2);
+    const copied = resolveCascade([crew.fixer, crew.mimic], pointHit(), neverCalledRng);
+    expect(fixRollsGranted(copied.events, [crew.fixer.id, crew.mimic.id])).toBe(2);
+    // Both: the Mimic copies whoever fired last (the Roadie), and a retrigger can't be copied.
+    const both = resolveCascade([crew.fixer, crew.roadie, crew.mimic], pointHit(), neverCalledRng);
+    expect(fixRollsGranted(both.events, [crew.fixer.id, crew.roadie.id, crew.mimic.id])).toBe(2);
+    expect(fixRollsGranted(resolveCascade([crew.fixer], blank(), neverCalledRng).events, [crew.fixer.id])).toBe(0);
+  });
+});
+
+describe('The Ringleader rework — every save on a 7-out', () => {
+  it('a spent Lefty re-rolls again, and stays spent', () => {
+    const spent: CrewMember = { ...crew.lefty, cooldownState: 1 };
+    const r = resolveCascade([spent, crew.ringleader], sevenOut(), () => [3, 3]);
+    expect(r.finalContext.rollResult).toBe('POINT_HIT');
+    expect(r.events[0]).toMatchObject({ crewId: crew.lefty.id, forced: true });
+    expect(r.updatedCrewSlots[0]!.cooldownState).toBe(1);
+  });
+  it('no Ringleader, no second chance', () => {
+    const spent: CrewMember = { ...crew.lefty, cooldownState: 1 };
+    expect(resolveCascade([spent], sevenOut(), () => [3, 3]).finalContext.rollResult).toBe('SEVEN_OUT');
+  });
+});
+
+describe('The Cannibal rework — eating a save', () => {
+  it('an eaten Lefty re-rolls once per shooter, at full strength', () => {
+    const fed = withMemory(crew.cannibal, { eaten: [crew.lefty.id] });
+    const first = resolveCascade([fed], sevenOut({ shooterRollCount: 3 }), () => [3, 3]);
+    expect(first.finalContext.rollResult).toBe('POINT_HIT');
+    const spentOne = first.updatedCrewSlots[0]!;
+    expect(spentOne.memory).toEqual({ eaten: [crew.lefty.id], saveSpent: 1 });
+    // Same shooter: no second save.
+    expect(resolveCascade([spentOne], sevenOut({ shooterRollCount: 6 }), () => [3, 3]).finalContext.rollResult).toBe('SEVEN_OUT');
+    // A new shooter's first roll frees it (no 7-out there, but the memory resets).
+    const fresh = resolveCascade([spentOne], blank({ shooterRollCount: 0 }), neverCalledRng).updatedCrewSlots[0]!;
+    expect(fresh.memory).toEqual({ eaten: [crew.lefty.id], saveSpent: 0 });
+  });
+  it('an eaten Martyr saves without the Cannibal leaving', () => {
+    const fed = withMemory(crew.cannibal, { eaten: [crew.martyr.id] });
+    const r = resolveCascade([fed], sevenOut({ shooterRollCount: 3 }), neverCalledRng);
+    expect(r.finalContext.rollResult).toBe('NO_RESOLUTION');
+    expect(r.slotEffects).toEqual([]);
   });
 });

@@ -46,6 +46,7 @@ import {
   allCrewTemplates, getCrewTemplate, isDraftableOnFloor, charmCandidates, guardedSlots,
   blankTicksForSlots, applySlotEffects, collectLoanSharkDebts, feedCannibal, isEdible,
   RAIL_CREW_TUNING, resetRailCrewTuning, memList, OLD_PRO_ID, pickSynergyCard, worksWithSeated,
+  postBail, fixRollsGranted, SAVE_IDS,
 } from '../../packages/shared/dist/index.js';
 
 const MODE = process.argv[2] ?? 'headline';
@@ -83,7 +84,7 @@ const floorOf = (m) => Math.floor(m / 3) + 1;
 // ── Crew ─────────────────────────────────────────────────────────────────────
 const TEMPLATES = allCrewTemplates();
 const T = (id) => getCrewTemplate(id);
-if (TEMPLATES.length !== 52) throw new Error('expected 52 crew');
+if (TEMPLATES.length !== 55) throw new Error('expected 55 crew');
 const NAME = Object.fromEntries(TEMPLATES.map((c) => [c.id, c.name.replace(/^The /, '').replace(/"/g, '')]));
 const fresh = (id, memory) => ({ ...T(id), cooldownState: 0, ...(memory ? { memory } : {}) });
 const RARITY_TIER = { Starter: 0, Common: 1, Uncommon: 2, Rare: 3, Epic: 4, Legendary: 5 };
@@ -103,7 +104,10 @@ const fromStored = (slots) => {
 };
 
 // ── Combo signatures (FB-043 §6), detected on each roll ──────────────────────
-const COMBOS = ['feedback', 'bank', 'burn', 'fallguy', 'longshift', 'graduate', 'mirrorhall', 'lonewolf', 'glutton', 'circus', 'fullhouse'];
+const COMBOS = ['feedback', 'bank', 'burn', 'fallguy', 'longshift', 'graduate', 'mirrorhall', 'lonewolf', 'glutton', 'circus', 'fullhouse',
+  // The survival Legendaries (2026-10-19): an escape, a bail, a fixed boss (3+ rolls off in a boss fight),
+  // a forced save that kept the shooter, an eaten save that kept the shooter.
+  'getaway', 'bail', 'fixed', 'ringsave', 'devour'];
 function eventGains(ctx, events) {
   let hype = ctx.hype, add = ctx.additives, mlen = ctx.multipliers.length;
   return events.map((e) => {
@@ -129,13 +133,15 @@ function playMarker(m, st) {
   let sevenOuts = 0, pending = 0, covenantSpent = false, rolls = 0, transit = EMPTY_PACKET, dark = 0, cut = 0, hazard = 0;
   const isBoss = (b) => m === b;
   const archConv = m === BOSS.ARCH;
+  let fixed = false, fixedInFight = 0;   // the Fixer: this roll the boss's rule is off
   const ROOM_ORDER = archConv ? shuffle([BOSS.FORE, BOSS.SARGE, BOSS.PRIX, BOSS.EXEC, BOSS.HIERO, BOSS.SOV, BOSS.CMDR, BOSS.EMI]) : [];
   const rooms = new Set(archConv ? [ROOM_ORDER[0]] : []);
-  const on = (b) => isBoss(b) || rooms.has(b);
+  const on = (b) => !fixed && (isBoss(b) || rooms.has(b));
   const pickCharm = () => { const k = charmCandidates(asIds(st.crew), st.slots); return k.length ? k[randBelow(k.length)] : 0; };
   const enterRoom = (b) => { cnt[b] = b === BOSS.EXEC ? 2 : b === BOSS.PRIX ? pickCharm() : 0; };
   if (archConv) enterRoom(ROOM_ORDER[0]);
   if (isBoss(BOSS.PRIX)) cnt[BOSS.PRIX] = pickCharm();
+  if (RAIL_CREW_TUNING.fixer.restOfShooter && (st.fixOff ?? 0) > 1e8) st.fixOff = 0;
   const end = (cleared, death = null) => ({ cleared, bankroll, rolls, death });
   const hasOldPro = () => st.crew.some((x) => x && x.id === OLD_PRO_ID);
 
@@ -149,6 +155,10 @@ function playMarker(m, st) {
     }
     const tide = on(BOSS.SOV) ? getTideStage(SOV_PARAMS, c(BOSS.SOV)).effect : null;
 
+    // The Fixer: a roll owed to them takes every boss rule off.
+    fixed = (st.fixOff ?? 0) > 0;
+    if (fixed) { st.fixOff--; if (isBossMarker(m)) fixedInFight++; }
+    if (fixedInFight >= 3) hit(S, 'fixed', m);
     const preHype = hype;
     const dice = [d6(), d6()];
     let ctx = resolveRoll(dice, {
@@ -186,6 +196,13 @@ function playMarker(m, st) {
     }
     const crewBefore = st.crew;
     st.crew = cascade.updatedCrewSlots;
+    // The Fixer's fires this roll → boss rolls off from the next one.
+    {
+      const granted = fixRollsGranted(cascade.events, crewBefore.map((x) => (x ? x.id : null)));
+      // Rest-of-shooter variant: the rule stays off until the shooter changes.
+      if (granted > 0 && RAIL_CREW_TUNING.fixer.restOfShooter) st.fixOff = 1e9;
+      else st.fixOff = (st.fixOff ?? 0) + granted;
+    }
 
     // ── Instrumentation: fires, combos, records ──
     const ev = eventGains(ctx, cascade.events);
@@ -205,6 +222,8 @@ function playMarker(m, st) {
       if (e.crewId === 29 && ticks === 2 && ctx.pointPhaseBlankStreak === 3) hit(S, 'longshift', m);
       if (e.crewId === 52 && e.signal === 'HAZARD_PAY' && charm) hazard++;
       if (e.crewId === 51) S.martyrSaves++;
+      if (e.forced && SAVE_IDS.has(e.crewId) && ctx.rollResult === 'SEVEN_OUT' && fc.rollResult !== 'SEVEN_OUT') hit(S, 'ringsave', m);
+      if (e.crewId === 44 && ctx.rollResult === 'SEVEN_OUT' && fc.rollResult !== 'SEVEN_OUT') hit(S, 'devour', m);
       if (e.crewId === 41) S.maxCollector = Math.max(S.maxCollector, ...e.g.mults);
       for (const x of e.g.mults) S.maxMult = Math.max(S.maxMult, x);
     }
@@ -240,10 +259,11 @@ function playMarker(m, st) {
     fc = { ...fc, additives: escrow ? 0 : add };
 
     let payout = settleTurn(fc);
-    if (on(BOSS.FORE)) {
+    if (on(BOSS.FORE) || (fixed && isBoss(BOSS.FORE))) {
       const profit = payout - fc.baseStakeReturned;
       const tax = profit > 0 ? Math.round(profit * FORE_PARAMS.taxPct / 100) * 100 : 0;
-      payout -= tax; cut += tax;
+      if (!fixed) payout -= tax;
+      cut += tax;
     }
     const r = fc.rollResult;
     const bad = r === 'CRAPS_OUT' || r === 'SEVEN_OUT', good = r === 'NATURAL' || r === 'POINT_HIT';
@@ -268,7 +288,16 @@ function playMarker(m, st) {
     // ── Advance state ──
     rolls++;
     const sevenOut = r === 'SEVEN_OUT';
-    const covenantSaves = sevenOut && comps.covenant && !covenantSpent;
+    const escaped = sevenOut && fc.flags.escaped === true;
+    const covenantSaves = sevenOut && !escaped && comps.covenant && !covenantSpent;
+    let bailed = false;
+    if (sevenOut && !escaped && !covenantSaves) {
+      const benchedNow2 = new Set(bench ?? []); if (charm) benchedNow2.add(c(BOSS.PRIX));
+      const bail = postBail(toStored(st.crew), st.slots, benchedNow2, m, getMaxBet(m), bankroll, getMinBet(m), shooters);
+      if (bail.posted) { bankroll -= bail.costCents; st.crew = fromStored(bail.slots); bailed = true; S.bails++; S.bailCents += bail.costCents; hit(S, 'bail', m); }
+    }
+    if (escaped) { S.escapes++; hit(S, 'getaway', m); }
+    const kept = escaped || covenantSaves || bailed;
     const lost = tide === 'HIGH_TIDE' ? SOV_PARAMS.waveShooters : 1;
     bets = fc.resolvedBets ?? bets;
     const wasPoint = phase === 'POINT_ACTIVE';
@@ -287,8 +316,10 @@ function playMarker(m, st) {
         else hype = Math.max(1.0, (comps.keepsake ? 1.0 + (preHype - 1.0) / 2 : 1.0) + cascadeDelta);
         phase = 'COME_OUT'; point = null; streak = 0; blankStreak = 0;
         if (covenantSaves) covenantSpent = true;
+        if (kept) { /* the shooter stays */ }
         else {
-          shooters = Math.max(0, shooters - lost); shooterRolls = 0; prevTotal = null;
+          shooters = Math.max(0, shooters - lost); shooterRolls = 0; prevTotal = null; S.shootersLost += lost;
+          if (RAIL_CREW_TUNING.fixer.restOfShooter && st.fixOff > 1e8) st.fixOff = 0;
           st.crew = st.crew.map((x) => (x && x.cooldownType === 'per_shooter' ? { ...x, cooldownState: 0 } : x));
         }
         break;
@@ -316,7 +347,7 @@ function playMarker(m, st) {
       return end(true);
     }
     if (on(BOSS.CMDR) && !sevenOut && hype > 1.0) hype = Math.round((1 + (hype - 1) * (1 - CMDR_PARAMS.bleedPct)) * 10_000) / 10_000;
-    if (archConv && sevenOut) {
+    if (archConv && sevenOut && !fixed && !(escaped && RAIL_CREW_TUNING.getaway.blocksRoom)) {
       if (on(BOSS.EMI)) dark = EMI_PARAMS.blackoutRolls;
       sevenOuts++;
       const next = ROOM_ORDER[sevenOuts];
@@ -334,6 +365,8 @@ function hit(S, combo, m) {
 
 // ── Rail value (the smart player's eye): the same dice on each candidate rail ──
 const EVAL_ROLLS = 48;
+// What the smart player thinks a shooter is worth, in max bets (so it can see survival crew).
+const SHOOTER_VALUE = Number(process.env.SIM_SHOOTER_VALUE ?? 4);
 function makeDiceTape(k) { return Array.from({ length: k }, () => [d6(), d6(), d6(), d6(), d6(), d6()]); }
 function railValue(crewIn, slots, m, tape) {
   let crew = crewIn.map((x) => (x ? { ...x } : null));
@@ -358,7 +391,15 @@ function railValue(crewIn, slots, m, tape) {
     sr = r === 'SEVEN_OUT' ? 0 : sr + 1; prev = fc.diceTotal;
     if (r === 'POINT_SET') { phase = 'POINT_ACTIVE'; point = fc.diceTotal; bs = 0; hype = fc.hype; }
     else if (r === 'POINT_HIT') { phase = 'COME_OUT'; point = null; streak++; bs = 0; hype = fc.hype; }
-    else if (r === 'SEVEN_OUT') { phase = 'COME_OUT'; point = null; streak = 0; bs = 0; hype = Math.max(1, 1 + Math.max(0, fc.hype - ctx.hype)); crew = crew.map((x) => (x && x.cooldownType === 'per_shooter' ? { ...x, cooldownState: 0 } : x)); }
+    else if (r === 'SEVEN_OUT') {
+      phase = 'COME_OUT'; point = null; streak = 0; bs = 0; hype = Math.max(1, 1 + Math.max(0, fc.hype - ctx.hype));
+      let kept = fc.flags.escaped === true;
+      if (!kept) {
+        const bail = postBail(toStored(crew), slots, new Set(), m, maxBet, 1e15, 0);
+        if (bail.posted) { net -= bail.costCents / 1; crew = fromStored(bail.slots); kept = true; }
+      }
+      if (!kept) { net -= SHOOTER_VALUE * maxBet; crew = crew.map((x) => (x && x.cooldownType === 'per_shooter' ? { ...x, cooldownState: 0 } : x)); }
+    }
     else if (r === 'NO_RESOLUTION') { bs = bs + 1 >= 5 ? 0 : bs + 1; hype = fc.hype; }
     else hype = fc.hype;
   }
@@ -389,6 +430,12 @@ const PLANS = {
   palindrome: { 3: [cat('PAYOUT'), 48, cat('PAYOUT')], 4: [cat('HYPE'), cat('PAYOUT'), cat('PAYOUT'), cat('HYPE')], 5: [cat('HYPE'), cat('PAYOUT'), 48, cat('PAYOUT'), cat('HYPE')] },
   loanshark:  { 3: [40, any(HYPE_IDS), any(HYPE_IDS)], 4: [40, any(HYPE_IDS), any(HYPE_IDS), free], 5: [40, any(HYPE_IDS), any(HYPE_IDS), free, free] },
   martyr:     { 3: [free, 51, free], 4: [free, 51, free, free], 5: [free, 51, free, free, free] },
+  getaway:    { 3: [27, 15, 53], 4: [27, 15, 5, 53], 5: [27, 15, 39, 5, 53] },
+  bail:       { 3: [free, free, 54], 4: [free, free, free, 54], 5: [free, free, free, free, 54] },
+  fixer:      { 3: [free, 55, 33], 4: [free, free, 55, 33], 5: [free, free, free, 55, 33] },
+  ringsaves:  { 3: [1, 15, 49], 4: [1, 15, 49, 5], 5: [1, 13, 49, 15, 5] },
+  devour:     { 3: [44, 1, free], 4: [44, 1, free, free], 5: [44, 1, free, free, free] },
+  escape:     { 3: [27, 15, 53], 4: [27, 15, 49, 53], 5: [27, 15, 5, 49, 53] },
 };
 
 let SOLO = null;   // id → solo value (measured: `solo` mode, or lazily)
@@ -417,6 +464,7 @@ const POLICY_DEFS = {
   'classic-cash':   { kind: 'smart', pool: 'classic', only: 'cash', label: 'Smart player, classic cash crew only' },
   'classic-hype':   { kind: 'smart', pool: 'classic', only: 'hype', label: 'Smart player, classic Hype crew only' },
   chaos:            { kind: 'chaos', pool: 'all', label: 'Casual player — random card, random seat' },
+  hold:             { kind: 'hold', pool: 'all', label: 'Keeps the rail as it is (planted-combo tests)', rounds: false },
   ...Object.fromEntries(Object.keys(PLANS).map((k) => [k, { kind: 'plan', plan: k, pool: 'all', label: `Chases: ${k}` }])),
 };
 
@@ -547,6 +595,7 @@ function smartDismiss(st, m) {
 
 function pub(policy, m, st, unlock) {
   const S = st.stats;
+  if (policy.kind === 'hold') return;
   if (PUB.dismissal && policy.kind === 'smart' && m > 0) smartDismiss(st, m);
   const pool = poolFor(policy, m, st, unlock);
   if (pool.length === 0) return;
@@ -619,10 +668,11 @@ function pub(policy, m, st, unlock) {
   }
   S.pubs++;
   // The Cannibal eats the crew member to their right (when it's worth it).
-  if (policy.plan === 'glutton' || policy.kind === 'smart' || policy.kind === 'chaos') {
+  if (policy.plan === 'glutton' || policy.plan === 'devour' || policy.kind === 'smart' || policy.kind === 'chaos') {
     const i = st.crew.findIndex((x) => x && x.id === 44);
     const right = i >= 0 ? st.crew[i + 1] : null;
-    if (right && isEdible(right.id) && (policy.kind !== 'chaos' || rand() < 0.5)) {
+    const wantsIt = policy.plan === 'devour' ? right && SAVE_IDS.has(right.id) : true;
+    if (right && wantsIt && isEdible(right.id) && (policy.kind !== 'chaos' || rand() < 0.5)) {
       const fed = feedCannibal(toStored(st.crew), i, st.slots);
       if (fed.ok) { st.crew = fromStored(fed.slots); S.meals++; }
     }
@@ -633,12 +683,12 @@ function pub(policy, m, st, unlock) {
 function newStats() {
   return { fires: 0, combo: {}, comboFirst: {}, roundsBought: 0, roundCents: 0, hires: 0, hireCents: 0, pubs: 0, meals: 0,
     loanCollections: 0, loanDefaults: 0, loanPaidCents: 0, martyrSaves: 0, graduations: [], clockOuts: 0, insomniacClockOuts: 0,
-    maxHype: 1, maxMult: 1, maxRollOverTarget: 0, maxRollFires: 0, maxSameAbility: 0, maxRollBucket: [0, 0, 0], offers: {}, picks: {}, maxCollector: 1, dismissals: 0, synergyCards: 0 };
+    maxHype: 1, maxMult: 1, maxRollOverTarget: 0, maxRollFires: 0, maxSameAbility: 0, maxRollBucket: [0, 0, 0], offers: {}, picks: {}, maxCollector: 1, dismissals: 0, synergyCards: 0, escapes: 0, bails: 0, bailCents: 0, shootersLost: 0 };
 }
 function runGauntlet(policy, { from = 0, to = LAST, unlock = policy.pool === 'classic' ? 'classic' : 'all', startBankroll, startCrew } = {}) {
   const st = {
     bankroll: startBankroll ?? (from === 0 ? OPENING_BANKROLL_CENTS : Math.round(targetOf(from - 1) * 1.1)),
-    crew: startCrew ? startCrew.map((id) => (id ? fresh(id) : null)) : [null, null, null, null, null],
+    crew: startCrew ? startCrew.map((x) => (x == null ? null : typeof x === 'object' ? fresh(x.id, x.memory) : fresh(x))) : [null, null, null, null, null],
     slots: slotsFor(from), comps: compsFor(from), stats: newStats(),
   };
   while (st.crew.length < 5) st.crew.push(null);
@@ -692,6 +742,7 @@ function summarise(name, runs, from = 0, to = LAST) {
     roundsPerPub: sum((r) => r.stats.roundsBought) / Math.max(1, sum((r) => r.stats.pubs)),
     roundShare: sum((r) => r.stats.roundCents) / Math.max(1, sum((r) => r.stats.roundCents + r.stats.hireCents)),
     loanDefaultRate: sum((r) => r.stats.loanDefaults) / Math.max(1, sum((r) => r.stats.loanCollections)),
+    shootersLost: sum((r) => r.stats.shootersLost) / n, escapes: sum((r) => r.stats.escapes) / n, bails: sum((r) => r.stats.bails) / n,
     dismissals: sum((r) => r.stats.dismissals) / n,
     martyr: sum((r) => r.stats.martyrSaves) / n, grads: sum((r) => r.stats.graduations.length) / n, meals: sum((r) => r.stats.meals) / n,
     comboRuns, comboFirst, topDeaths,
@@ -1252,6 +1303,198 @@ function modeBreakers() {
   applyPreset(PRESET);
 }
 
+function modeSurvival() {
+  const nSmart = Number(process.env.SIM_N_LATE_SMART ?? 800);
+  const SURV = ['getaway', 'bail', 'fixed', 'ringsave', 'devour'];
+  console.log(`\n## Survival Legendaries — whole runs (shipped numbers, synergy card + dismissal on; smart n = ${nSmart}, chasers n = ${N}; the smart player values a shooter at ${SHOOTER_VALUE} max bets)`);
+  console.log('**Lift** = finish rate of runs where the combo fired − the finish rate of all runs that reached the same marker. **×** = actual ÷ expected (the target is ≈ ×2 for an assembled combo).\n');
+  console.log('| Player | Finish | Δ vs classic smart | Combo fired (share of runs · median first floor) | Lift · × | Shooters lost / run | Escapes / run | Bails / run | Main losses |');
+  console.log('|---|---|---|---|---|---|---|---|---|');
+  const base = runPolicy('classic-greedy', { n: nSmart });
+  const rows = [['classic-greedy', base, null], ['full-greedy', runPolicy('full-greedy', { n: nSmart }), null],
+    ...[['getaway', 'getaway'], ['escape', 'getaway'], ['bail', 'bail'], ['fixer', 'fixed'], ['ringsaves', 'ringsave'], ['devour', 'devour']].map(([pl, combo]) => [pl, runPolicy(pl), combo])];
+  for (const [name, r, combo] of rows) {
+    const combos = combo ? [combo] : SURV;
+    const fired = combos.map((c) => (r.comboRuns[c] > 0 ? `${c} ${pct(r.comboRuns[c])} · F${r.comboFirst[c]}` : null)).filter(Boolean).join(', ') || '·';
+    const lifts = combos.map((c) => r.comboLift[c] ? `${c} ${r.comboLift[c].lift >= 0 ? '+' : ''}${(100 * r.comboLift[c].lift).toFixed(0)} · ×${(r.comboLift[c].actual / Math.max(0.01, r.comboLift[c].expected)).toFixed(1)} (n ${r.comboLift[c].n})` : null).filter(Boolean).join(', ') || '·';
+    console.log(`| ${name} | ${pct(r.fin)} | ${name === 'classic-greedy' ? '—' : ((r.fin - base.fin) * 100).toFixed(1)} | ${fired} | ${lifts} | ${fmt(r.shootersLost)} | ${fmt(r.escapes)} | ${fmt(r.bails)} | ${r.topDeaths} |`);
+  }
+  const fg = rows[1][1];
+  console.log('\nThe smart player (all 55) — pick rates: ' + [53, 54, 55, 49, 44].map((id) => `${NAME[id]} ${pct((fg.picks[id] ?? 0) / Math.max(1, fg.offers[id] ?? 0))} (of ${fg.offers[id] ?? 0})`).join(' · '));
+
+  // A1 — alone ≈ par: each Legendary dropped into a starter rail.
+  console.log('\n### A1 — each one alone in a starter rail (isolated fights, arrive 0.5× the target; clear · median rolls)');
+  console.log('| Rail | F7 · $1M (4 slots) | F9 · $20M (5 slots) | The Architect |');
+  console.log('|---|---|---|---|');
+  const FIGHTS = [18, 24, 26];
+  const pw = (bySlots) => FIGHTS.map((m) => {
+    const spec = bySlots[slotsFor(m)]; reseed(4242 + m);
+    let clears = 0; const rolls = []; const n = Math.round(N / 2);
+    for (let i = 0; i < n; i++) {
+      const crew = spec.map((x) => (x === null ? null : fresh(x))); while (crew.length < 5) crew.push(null);
+      const st = { bankroll: Math.round(targetOf(m) * ARRIVAL), crew, slots: slotsFor(m), comps: compsFor(m), stats: newStats() };
+      const res = playMarker(m, st); if (res.cleared) { clears++; rolls.push(res.rolls); }
+    }
+    return `${pct(clears / n)} · ${q(rolls, 0.5)}`;
+  }).join(' | ');
+  console.log(`| par (Doorman · Ace · Handicapper · Momentum · Close Call) | ${pw({ 4: [24, 17, 26, 19], 5: [24, 17, 26, 19, 18] })} |`);
+  for (const [id, nm] of [[53, 'Getaway Driver'], [54, 'Bail Bondsman'], [55, 'Fixer'], [49, 'Ringleader'], [44, 'Cannibal (unfed)']]) {
+    console.log(`| + ${nm} (last seat) | ${pw({ 4: [24, 17, 26, id], 5: [24, 17, 26, 19, id] })} |`);
+  }
+  console.log('\n### Assembled — the combo rails in the same fights');
+  for (const [label, bySlots] of [
+    ['Getaway: Mirror · Lucky Charm · Floor Walker · (Arsonist) · Getaway', { 4: [27, 15, 5, 53], 5: [27, 15, 39, 5, 53] }],
+    ['Escape Artist: Mirror · Lucky Charm · (Floor Walker) · Ringleader · Getaway', { 4: [27, 15, 49, 53], 5: [27, 15, 5, 49, 53] }],
+    ['Bail: starter rail + Bail Bondsman', { 4: [24, 17, 26, 54], 5: [24, 17, 26, 19, 54] }],
+    ['Fix: starter crew · Fixer · Roadie', { 4: [24, 17, 55, 33], 5: [24, 17, 26, 55, 33] }],
+    ['Ringleader saves: Lefty · (Mimic) · Ringleader · Lucky Charm · Floor Walker', { 4: [1, 15, 49, 5], 5: [1, 13, 49, 15, 5] }],
+  ]) console.log(`| ${label} | ${pw(bySlots)} |`);
+
+  // A5 — the Fixer at each boss.
+  console.log('\n### A5 — the Fixer at each boss (isolated, arrive 0.5×; rail: Doorman · Ace · [Close Call → Fixer] · Roadie …)');
+  console.log('| Boss | without (… Close Call · Momentum) | with (… Fixer · Roadie) | Δ |');
+  console.log('|---|---|---|---|');
+  for (const [b, nm] of Object.entries(BOSS)) {
+    const m = BOSS[b]; const k = slotsFor(m);
+    // Same rail; the Fixer's seat vs a seat that never fires (the Mechanic needs a player's freeze).
+    const without = k === 3 ? [24, 3, 33] : k === 4 ? [24, 17, 3, 33] : [24, 17, 26, 3, 33];
+    const withF = k === 3 ? [24, 55, 33] : k === 4 ? [24, 17, 55, 33] : [24, 17, 26, 55, 33];
+    reseed(9000 + m); const A = isolated(m, without);
+    reseed(9000 + m); const B = isolated(m, withF);
+    console.log(`| ${GAUNTLET[m].boss.name} | ${pct(A.clear)} | ${pct(B.clear)} | ${((B.clear - A.clear) * 100).toFixed(1)} |`);
+  }
+
+  // A6 — how often a 7-out is survived with each save set (a long session, no bosses).
+  console.log('\n### A6 — share of 7-outs that cost no shooter (300-roll sessions × 400, no bosses, marker 21)');
+  console.log('| Rail | 7-outs survived |');
+  console.log('|---|---|');
+  for (const [label, ids] of [
+    ['Lefty alone', [1]], ['Lefty · Ringleader', [1, 49]], ['Lefty · Mimic · Ringleader · Lucky Charm · Floor Walker', [1, 13, 49, 15, 5]],
+    ['Mirror · Lucky Charm · Floor Walker · Getaway', [27, 15, 5, 53]], ['Mirror · Lucky Charm · Floor Walker · Ringleader · Getaway', [27, 15, 5, 49, 53]],
+    ['Cannibal (ate Lefty) · Ringleader', [{ id: 44, eaten: [1] }, 49]],
+  ]) {
+    reseed(77);
+    let sevens = 0, kept = 0;
+    for (let k = 0; k < 400; k++) {
+      let crew = ids.map((x) => (typeof x === 'number' ? fresh(x) : fresh(x.id, { eaten: x.eaten }))); while (crew.length < 5) crew.push(null);
+      let phase = 'COME_OUT', point = null, sr = 0, prev = null;
+      const bets = { passLine: getMaxBet(21), odds: 0, hardways: { ...NO_HARD } };
+      for (let t = 0; t < 300; t++) {
+        const ctx = resolveRoll([d6(), d6()], { phase, currentPoint: point, bets, hype: 1.5, mechanicFreeze: null, previousRollTotal: prev,
+          shooterRollCount: sr, pointPhaseBlankStreak: 0, markerTargetCents: targetOf(21), crewCashBaseCents: getCrewCashBaseCents(21), shooters: 5, unlockedSlots: 5 });
+        const res = resolveCascade(crew, ctx, () => [d6(), d6()]);
+        crew = res.updatedCrewSlots; const fc = res.finalContext;
+        if (ctx.rollResult === 'SEVEN_OUT') {
+          sevens++;
+          const keptNow = fc.rollResult !== 'SEVEN_OUT' || fc.flags.escaped === true;
+          if (keptNow) kept++;
+          else { crew = crew.map((x) => (x && x.cooldownType === 'per_shooter' ? { ...x, cooldownState: 0 } : x)); sr = -1; }
+        }
+        const r = fc.rollResult; sr++; prev = fc.diceTotal;
+        if (r === 'POINT_SET') { phase = 'POINT_ACTIVE'; point = fc.diceTotal; }
+        else if (r === 'POINT_HIT' || r === 'SEVEN_OUT') { phase = 'COME_OUT'; point = null; }
+      }
+    }
+    console.log(`| ${label} | ${pct(kept / Math.max(1, sevens))} |`);
+  }
+}
+
+// One round of tuning for the survival Legendaries: what reaches the ×2 target once assembled?
+function modeSurvivalTune() {
+  console.log(`\n## Survival Legendaries — tuning (isolated fights, arrive ${ARRIVAL}× the target; clear · median rolls)`);
+  const FIGHTS = [[18, 'F7 · $1M'], [24, 'F9 · $20M'], [26, 'The Architect']];
+  const pw = (bySlots) => FIGHTS.map(([m]) => {
+    const spec = bySlots[slotsFor(m)]; reseed(4242 + m);
+    let clears = 0; const rolls = []; const n = Math.round(N / 2);
+    for (let i = 0; i < n; i++) {
+      const crew = spec.map((x) => (x === null ? null : fresh(x))); while (crew.length < 5) crew.push(null);
+      const st = { bankroll: Math.round(targetOf(m) * ARRIVAL), crew, slots: slotsFor(m), comps: compsFor(m), stats: newStats() };
+      const res = playMarker(m, st); if (res.cleared) { clears++; rolls.push(res.rolls); }
+    }
+    return `${pct(clears / n)} · ${q(rolls, 0.5)}`;
+  }).join(' | ');
+  const head = () => { console.log('| Setting | ' + FIGHTS.map(([, l]) => l).join(' | ') + ' |'); console.log('|---|' + FIGHTS.map(() => '---').join('|') + '|'); };
+  const PAR = { 4: [24, 17, 26, 19], 5: [24, 17, 26, 19, 18] };
+  console.log('\n### Par'); head(); console.log(`| starter mixed | ${pw(PAR)} |`);
+
+  const GET2 = { 4: [27, 15, 24, 53], 5: [27, 15, 24, 17, 53] };      // two 7-firers + earners + the Driver
+  const GET3 = { 4: [27, 15, 5, 53], 5: [27, 15, 5, 17, 53] };
+  const ESC  = { 4: [27, 15, 49, 53], 5: [27, 15, 24, 49, 53] };
+  console.log('\n### The Getaway Driver — fires needed × blocks the Architect\'s room'); head();
+  for (const [nf, br] of [[3, false], [3, true], [2, false], [2, true]]) {
+    withTuning({ getaway: { needFires: nf, blocksRoom: br } }, () => {
+      console.log(`| needs ${nf}, ${br ? 'blocks the room' : 'builds the room'} · Mirror · Lucky Charm · ${nf === 2 ? 'Doorman' : 'Floor Walker'} (· Ace) · Getaway | ${pw(nf === 2 ? GET2 : GET3)} |`);
+      console.log(`| needs ${nf}, ${br ? 'blocks the room' : 'builds the room'} · Escape Artist (Mirror · Lucky Charm · (Doorman) · Ringleader · Getaway) | ${pw(ESC)} |`);
+    });
+  }
+  console.log('\n### The Fixer — boss rolls off per fire'); head();
+  const FIX = { 4: [24, 17, 55, 33], 5: [24, 17, 26, 55, 33] };
+  for (const r of [1, 3, 5]) withTuning({ fixer: { rollsPerFire: r } }, () => console.log(`| ${r} per fire · Doorman · Ace · (Handicapper) · Fixer · Roadie | ${pw(FIX)} |`));
+  console.log('\n### The Fixer at each boss — 3 per fire (same rail vs a dead seat, before a Roadie)');
+  console.log('| Boss | dead seat | Fixer | Δ |'); console.log('|---|---|---|---|');
+  withTuning({ fixer: { rollsPerFire: 3 } }, () => {
+    for (const m of Object.values(BOSS)) {
+      const k = slotsFor(m);
+      const without = k === 3 ? [24, 3, 33] : k === 4 ? [24, 17, 3, 33] : [24, 17, 26, 3, 33];
+      const withF = k === 3 ? [24, 55, 33] : k === 4 ? [24, 17, 55, 33] : [24, 17, 26, 55, 33];
+      reseed(9000 + m); const A = isolated(m, without);
+      reseed(9000 + m); const B = isolated(m, withF);
+      console.log(`| ${GAUNTLET[m].boss.name} | ${pct(A.clear)} | ${pct(B.clear)} | ${((B.clear - A.clear) * 100).toFixed(1)} |`);
+    }
+  });
+  console.log('\n### The Bail Bondsman — the price'); head();
+  const BAIL = { 4: [24, 17, 26, 54], 5: [24, 17, 26, 19, 54] };
+  for (const [mult, g] of [[1, 2], [0.5, 1.5], [0.25, 1], [0.1, 1]]) withTuning({ bailBondsman: { bailMult: mult, growth: g } }, () => console.log(`| ${mult}× max bet, ×${g} a bail · starter rail + Bondsman | ${pw(BAIL)} |`));
+  console.log('\n### Ringleader saves (no knobs) — the reference'); head();
+  console.log(`| Lefty · (Mimic) · Ringleader · Lucky Charm · Floor Walker | ${pw({ 4: [1, 15, 49, 5], 5: [1, 13, 49, 15, 5] })} |`);
+  console.log(`| Lefty · Doorman · Ringleader · Ace (· Close Call) — two pieces in an earning rail | ${pw({ 4: [1, 24, 49, 17], 5: [1, 24, 49, 17, 18] })} |`);
+}
+
+// Plant a finished combo at the start of Floor 7 and play the rest of the run.
+function modeFromF7() {
+  const n = Number(process.env.SIM_N_F7 ?? 3000);
+  console.log(`\n## Planted at Floor 7 — finish the gauntlet from marker 18 with a fixed rail (arrive 1.1× the previous target, comps as earned; n = ${n})`);
+  console.log('The target was: an assembled survival combo roughly **doubles** the chance of finishing from where it fires.\n');
+  const RAILS = [
+    ['par — starter mixed (Doorman · Ace · Handicapper · Momentum)', [24, 17, 26, 19], {}],
+    ['classic all-stars (Shark · Whale · Holly · Lucky Charm)', [8, 9, 11, 15], {}],
+    ['Ringleader + Lefty in an earning rail (Lefty · Doorman · Ringleader · Ace)', [1, 24, 49, 17], {}],
+    ['Ringleader saves (Lefty · Lucky Charm · Ringleader · Floor Walker)', [1, 15, 49, 5], {}],
+    ['Cannibal (ate Lefty) + Ringleader (… · Doorman · Ringleader · Ace)', [{ id: 44, memory: { eaten: [1] } }, 24, 49, 17], {}],
+    ['Getaway — as designed (needs 3, builds the room): Mirror · Lucky Charm · Floor Walker · Getaway', [27, 15, 5, 53], {}],
+    ['Getaway — needs 2, blocks the room: Mirror · Lucky Charm · Doorman · Getaway', [27, 15, 24, 53], { getaway: { needFires: 2, blocksRoom: true } }],
+    ['Escape Artist — as designed: Mirror · Lucky Charm · Ringleader · Getaway', [27, 15, 49, 53], {}],
+    ['Escape Artist — needs 2, blocks the room', [27, 15, 49, 53], { getaway: { needFires: 2, blocksRoom: true } }],
+    ['Fixer — as designed (1 per fire): Doorman · Ace · Fixer · Roadie', [24, 17, 55, 33], {}],
+    ['Fixer — 3 per fire', [24, 17, 55, 33], { fixer: { rollsPerFire: 3 } }],
+    ['Bail — as designed (1× ×2): Doorman · Ace · Handicapper · Bondsman', [24, 17, 26, 54], {}],
+    ['Bail — 0.25× flat', [24, 17, 26, 54], { bailBondsman: { bailMult: 0.25, growth: 1 } }],
+    // ── Redesign variants: survival that doesn't cost earning seats ──
+    ['V · Getaway on Hype ≥ 3.0 — Lookout · Momentum · Echo · Getaway', [16, 19, 20, 53], { getaway: { mode: 'hype', hypeAt: 3.0 } }],
+    ['V · Getaway on Hype ≥ 2.5 — Lookout · Momentum · Echo · Getaway', [16, 19, 20, 53], { getaway: { mode: 'hype', hypeAt: 2.5 } }],
+    ['V · Getaway on Hype ≥ 2.5 — in the par rail (Doorman · Ace · Handicapper · Getaway)', [24, 17, 26, 53], { getaway: { mode: 'hype', hypeAt: 2.5 } }],
+    ['  (hype reference: Lookout · Momentum · Echo · Odd Couple)', [16, 19, 20, 22], {}],
+    ['V · Fixer, rest of the shooter — Doorman · Ace · Handicapper · Fixer', [24, 17, 26, 55], { fixer: { restOfShooter: true } }],
+    ['V · Fixer, rest of the shooter — with a Roadie (Doorman · Ace · Fixer · Roadie)', [24, 17, 55, 33], { fixer: { restOfShooter: true } }],
+    ['V · Bail, last shooter only (1×, once a marker)', [24, 17, 26, 54], { bailBondsman: { lastShooterOnly: true } }],
+    ['V · Bail, last shooter only (2×, once a marker)', [24, 17, 26, 54], { bailBondsman: { lastShooterOnly: true, bailMult: 2 } }],
+  ];
+  console.log('| Rail | Finish from Floor 7 | × par | Clear The Architect (given reached) | Shooters lost / run | Escapes / run | Bails / run | Main losses |');
+  console.log('|---|---|---|---|---|---|---|---|');
+  let parFin = null;
+  for (const [label, ids, tune] of RAILS) {
+    withTuning(tune, () => {
+      reseed(1818);
+      const runs = Array.from({ length: n }, () => runGauntlet(POLICY_DEFS.hold, { from: 18, startCrew: [...ids, null] }));
+      const s = summarise(label, runs, 18);
+      if (parFin === null) parFin = s.fin;
+      const reachedArch = runs.filter((r) => r.markers.some((k) => k.m === 26));
+      const archClear = reachedArch.length ? reachedArch.filter((r) => r.finished).length / reachedArch.length : 0;
+      console.log(`| ${label} | ${pct(s.fin)} | ×${(s.fin / Math.max(0.001, parFin)).toFixed(2)} | ${pct(archClear)} | ${fmt(s.shootersLost)} | ${fmt(s.escapes)} | ${fmt(s.bails)} | ${s.topDeaths} |`);
+    });
+  }
+}
+
 // ── Main ─────────────────────────────────────────────────────────────────────
 applyPreset(PRESET);
 console.log(`# FB-043 crew synergy sim — mode ${MODE}, tuning ${PRESET}, N = ${N} (smart players ${N_SMART}), seed ${process.env.SIM_SEED ?? 43}`);
@@ -1271,5 +1514,8 @@ if (MODE === 'edges' || MODE === 'all') modeEdges();
 if (MODE === 'confirm') modeConfirm();
 if (MODE === 'late') modeLate();
 if (MODE === 'breakers') modeBreakers();
+if (MODE === 'survival') modeSurvival();
+if (MODE === 'survivalTune') modeSurvivalTune();
+if (MODE === 'fromF7') modeFromF7();
 if (MODE === 'features') modeFeatures();
 console.log(`\n_${((Date.now() - t0) / 1000).toFixed(0)} s_`);

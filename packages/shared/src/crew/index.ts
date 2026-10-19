@@ -83,3 +83,7 @@ export { ringleader }       from './ringleader.js';
 export { insomniac }        from './insomniac.js';
 export { martyr }           from './martyr.js';
 export { scapegoat }        from './scapegoat.js';
+// Survival Legendaries (2026-10-19)
+export { getawayDriver }    from './getawayDriver.js';
+export { bailBondsman, postBail } from './bailBondsman.js';
+export { fixer, fixRollsGranted } from './fixer.js';

@@ -34,7 +34,7 @@ import {
   runCrew,
   scaleGains,
 } from './crew/rail.js';
-import { RINGLEADER_ID, UNCOPYABLE_IDS, UNFORCED_IDS } from './crew/ids.js';
+import { RINGLEADER_ID, SAVE_IDS, UNCOPYABLE_IDS, UNFORCED_IDS } from './crew/ids.js';
 import { RAIL_CREW_TUNING } from './crew/tuning.js';
 
 // ---------------------------------------------------------------------------
@@ -350,8 +350,9 @@ export function resolveCascade(
     const delta = computeContextDelta(prevCtx, result.context);
     const changed = Object.keys(delta).length > 0;
     if (!changed && result.signal === undefined) return;
-    if (changed && member.id !== MIMIC_ID && tags.benched !== true) {
-      // Only crew that visibly changed the context are eligible to be copied.
+    if ((changed || result.signal !== undefined) && member.id !== MIMIC_ID && tags.benched !== true) {
+      // Only crew that visibly changed the context (or sent a signal — the Fixer,
+      // the Arsonist's burn; FB-043) are eligible to be copied.
       // Mimic never updates lastFiredMember (prevents chaining between Mimics).
       lastFiredMember = member;
       lastFiredSlot   = i;
@@ -400,6 +401,24 @@ export function resolveCascade(
         record(i, member, prevCtx, result, { benched: true });
       }
       continue;
+    }
+
+    // ── FB-043: the Ringleader on a 7-out — every save fires, even a spent one.
+    // It runs as if fresh and stays spent.
+    if (
+      member.cooldownState > 0 && ringleaderOn && RAIL_CREW_TUNING.ringleader.forceSaves &&
+      ctx.rollResult === 'SEVEN_OUT' && SAVE_IDS.has(member.id) &&
+      member.trigger !== undefined && member.apply !== undefined
+    ) {
+      const prevCtx = ctx;
+      const asFresh = { ...member, cooldownState: 0 } as CrewMember;
+      const rail    = railFor(i);
+      const result  = asFresh.trigger!(ctx, rail) ? asFresh.apply!(ctx, rollDice, rail) : { context: ctx, newCooldown: 0 };
+      ctx = result.context;
+      if (result.slotEffects !== undefined) slotEffects.push(...result.slotEffects);
+      if (result.context !== prevCtx || result.signal !== undefined) bump(i);
+      record(i, member, prevCtx, result, { forced: true });
+      continue;   // cooldown unchanged (still spent)
     }
 
     // ── Crew on cooldown: manage their state, then skip ───────────────────

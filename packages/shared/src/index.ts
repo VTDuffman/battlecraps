@@ -134,6 +134,7 @@ export {
   collector, apprentice, streaker, cannibal, feedCannibal, isEdible,
   loner, unionRep, unionMembers, anchor, palindrome, isPalindromeRail,
   ringleader, insomniac, martyr, scapegoat,
+  getawayDriver, bailBondsman, postBail, fixer, fixRollsGranted,
 } from './crew/index.js';
 export type { LoanSharkCollection } from './crew/index.js';
 // Developer Mode (FB-028) — scenario model + presets

@@ -3,8 +3,11 @@
 // packages/shared/src/crew/ringleader.ts
 //
 // Category:  WILDCARD · Legendary · Floor 6+
-// Ability:   On a Point Hit, every crew member fires, whatever their trigger.
-//            "EVERYBODY UP!"
+// Ability:   On a Point Hit, every crew member fires, whatever their trigger —
+//            and on a 7-out every save on the rail fires, even a spent one
+//            (Lefty re-rolls again, the Floor Walker refunds, …). "EVERYBODY UP!"
+//            (The 7-out half is the 2026-10-19 survival rework; the forcing of
+//            spent saves lives in resolveCascade.)
 // Cooldown:  none
 //
 // The forcing lives in resolveCascade (any seat, left or right of them): a

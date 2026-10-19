@@ -9,15 +9,18 @@
 //            keep everything they've eaten. "Mm." … "Delicious."
 // Cooldown:  none
 //
-// Memory: `eaten` — crew IDs, in the order eaten. Each meal runs from the
+// Memory: `eaten` — crew IDs, in the order eaten; `saveSpent` — an eaten save
+// already fired for this shooter. (2026-10-19 rework: saves are edible — Lefty,
+// Floor Walker, Lucky Charm, Martyr — and fire at full strength, once per
+// shooter, without the meal's rail changes.) Each meal runs from the
 // Cannibal's seat at ×1.5 of its numbers (Hype, crew cash, multipliers). Only
 // plain cash / Hype / multiplier crew are edible (`INEDIBLE_IDS`, no DICE crew).
 // =============================================================================
 
 import type { CrewMember, CrewMemory, ExecuteResult, RailView, RollDiceFn, TurnContext } from '../types.js';
-import { memList, runCrew, scaleGains, type StoredSlotLike } from './rail.js';
+import { memList, memNum, runCrew, scaleGains, type StoredSlotLike } from './rail.js';
 import { getCrewTemplate } from './registry.js';
-import { CANNIBAL_ID, INEDIBLE_IDS } from './ids.js';
+import { CANNIBAL_ID, INEDIBLE_IDS, SAVE_IDS } from './ids.js';
 import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const cannibal: CrewMember = {
@@ -36,14 +39,26 @@ export const cannibal: CrewMember = {
 
   apply(ctx: TurnContext, rollDice: RollDiceFn, rail: RailView): ExecuteResult {
     let c = ctx;
+    // An eaten save fires once per shooter (a new shooter's first roll frees it).
+    let saveSpent = ctx.shooterRollCount === 0 ? 0 : memNum(this.memory, 'saveSpent');
     for (const id of memList(this.memory, 'eaten')) {
       const meal = getCrewTemplate(id);
       if (meal === undefined || meal.trigger === undefined || meal.apply === undefined) continue;
       if (!meal.trigger(c, rail)) continue;
+      if (SAVE_IDS.has(id)) {
+        if (saveSpent > 0) continue;
+        // A save at full strength — the re-roll, the refund, the Martyr's blank —
+        // but never the meal's own rail changes (the Cannibal doesn't leave).
+        const r = meal.apply(c, rollDice, rail);
+        if (r.context !== c) { c = r.context; saveSpent = 1; }
+        continue;
+      }
       const r = meal.apply(c, rollDice, rail);
       if (r.context !== c) c = scaleGains(c, r.context, RAIL_CREW_TUNING.cannibal.mealScale, true);
     }
-    return { context: c, newCooldown: 0 };
+    return saveSpent !== memNum(this.memory, 'saveSpent')
+      ? { context: c, newCooldown: 0, memory: { ...(this.memory ?? {}), saveSpent } }
+      : { context: c, newCooldown: 0 };
   },
 
   execute(ctx: TurnContext, rollDice: RollDiceFn): ExecuteResult {
@@ -54,7 +69,10 @@ export const cannibal: CrewMember = {
 /** Whether the Cannibal can eat this crew member. */
 export function isEdible(crewId: number): boolean {
   const m = getCrewTemplate(crewId);
-  return m !== undefined && m.abilityCategory !== 'DICE' && !INEDIBLE_IDS.has(crewId);
+  if (m === undefined) return false;
+  // 2026-10-19 rework: the Cannibal may eat a save (Lefty, Floor Walker, Lucky Charm, Martyr).
+  if (RAIL_CREW_TUNING.cannibal.eatsSaves && SAVE_IDS.has(crewId)) return true;
+  return m.abilityCategory !== 'DICE' && !INEDIBLE_IDS.has(crewId);
 }
 
 /**

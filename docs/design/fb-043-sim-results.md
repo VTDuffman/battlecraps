@@ -196,3 +196,52 @@ On sign-off, Phase 4 makes these the shipped defaults (`DEFAULT_RAIL_CREW_TUNING
   - a late Legendary that bends a boss rule.
   That's a design change, worth its own brainstorm.
 - If you want the late game to *feel* broken (the Balatro numbers), the late buffs deliver huge rolls at a small, measurable cost to win rate. That's a taste call — and the cost would want re-checking at 1,500+ runs.
+
+---
+
+## Addendum III (2026-10-19) — the survival Legendaries
+
+**Built (hidden, engine only):**
+- **The Getaway Driver (53):** a 7-out escapes when 3+ crew fired before them.
+- **The Bail Bondsman (54):** keeps a shooter for bail of 1× the max bet, doubling within a marker.
+- **The Fixer (55):** each Point Hit takes the next boss roll off.
+- **The Ringleader, reworked:** on a 7-out, every save on the rail fires, even a spent one.
+- **The Cannibal, reworked:** can eat a save; the save fires once per shooter.
+
+The sim models the server's escape, bail and per-boss "roll off". The smart player now values a shooter at 4 max bets. Raw output: `survival.md`, `survival-tune.md`, `from-f7.md`.
+
+### The assumptions
+
+| Assumption | Result |
+|---|---|
+| A1 — each alone ≈ par | ✅ each sits just below par (a seat that doesn't earn) |
+| A2 — assembled ≈ ×2 the chance of finishing from where it fires | **Only the Ringleader rework.** The others fall short, even redesigned (below). |
+| A3 — rare and late | ✅ (too): in whole runs a survival combo comes together in 0.1–0.4% of runs; the smart player picks the pieces 0–1% of the time. |
+| A5 — the Fixer bends each boss | ❌ +0–3 points a boss at 1 roll off; +0–10 at 3 |
+| A6 — saves | Ringleader + Lefty saves **83%** of 7-outs; Ringleader + Getaway + Mirror + Lucky Charm + Floor Walker **100%** (immortal against shooter loss) |
+
+### Planted at Floor 7 — finish the gauntlet from there (n = 3,000 each)
+
+| Rail | Finish from F7 | × par |
+|---|---|---|
+| par (Doorman · Ace · Handicapper · Momentum) | 55.1% | ×1.00 |
+| **Ringleader + Lefty in an earning rail** | **90.9%** | **×1.65** |
+| **Ringleader saves** (Lefty · Lucky Charm · Ringleader · Floor Walker) | **88.8%** | **×1.61** |
+| Cannibal (ate Lefty) + Ringleader | 56.2% | ×1.02 |
+| Escape Artist (Getaway needs 2 fires, an escape blocks the Architect's room) | 54.9% | ×1.00 |
+| Getaway, as designed / tuned / on Hype ≥ 2.5 | 38–44% | ×0.7–0.8 |
+| Fixer, as designed / 3 a fire / rest of the shooter | 21–46% | ×0.4–0.8 |
+| Bail, as designed / 0.25× flat / last shooter only | 23–51% | ×0.4–0.9 |
+
+**Reading it:**
+- **Survival only breaks a run when it doesn't cost earning seats.** From Floor 7 money is the binding constraint (the crew-cash taper), so a seat that only protects has to protect almost every time.
+  - **The Ringleader rework does:** about 83% of 7-outs saved, from two seats. It nearly doubles the run (×1.65 from a 55% start — the most possible is ×1.8).
+  - **The Getaway Driver** needs crew who fire on 7s, who earn little. The Escape Artist never loses a shooter and still dies broke (17 escapes a run).
+  - **The Fixer and the Roadie** are two seats that earn nothing; one roll (or even a whole shooter) off a boss rule doesn't pay for them.
+  - **Bail** keeps you in fights that keep getting worse (the Architect's rooms) while draining the bankroll.
+- **Immortality isn't winning.** Escapes are still 7-outs: the Architect keeps building rooms and the Executive's PIP still ends the run.
+
+**Recommendation:**
+- **Keep the Ringleader rework** — it's the survival breaker, late and rare (a Legendary plus Lefty, an unlock-gated Epic).
+- **Keep the Cannibal rework** — neutral, but it gives the Cannibal a reason to exist.
+- **Cut the Getaway Driver, the Bail Bondsman and the Fixer** — no variant tested beats a Starter in its seat. If you want them back, they'd need to **earn as well as protect** (e.g. the Fixer adds crew cash on the rolls it fixes); that's a fresh design pass.

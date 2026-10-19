@@ -43,6 +43,9 @@ import {
   bookkeeper,
   pressureCooker,
   contrarian,
+  // FB-043 rail crew — first wave (IDs 31–40)
+  wingman, hypeMan, roadie, understudy, bodyguard, middleChild,
+  fence, alchemist, arsonist, loanShark,
 } from '@battlecraps/shared';
 import type { CrewMember } from '@battlecraps/shared';
 import { db, pgClient } from './client.js';
@@ -102,6 +105,17 @@ const BRIEF_DESCRIPTIONS: Record<number, string> = {
   28: 'Pays out on every 3rd roll of the current shooter, like clockwork.',
   29: 'Releases a big payout after 5 consecutive blank point-phase rolls.',
   30: 'Pays cash whenever this roll\'s total is lower than the last.',
+  // ── FB-043 rail crew — first wave ──
+  31: 'When the crew member to their left adds Hype, adds a floor-scaled cash bonus.',
+  32: 'When the crew member to their left adds cash, +0.35 Hype.',
+  33: 'Fires the crew member to their left again.',
+  34: 'Copies the crew member to their right — and goes first.',
+  35: 'Their neighbours can\'t be charmed, and keep firing through a blackout.',
+  36: 'With a neighbour on each side, adds half of each one\'s effect.',
+  37: 'Cashes out Hype above 2.0× into crew cash.',
+  38: 'On a win, turns the crew cash before them into a multiplier.',
+  39: 'A Seven Out burns your Hype into a multiplier for your next win.',
+  40: 'Lends you crew cash every come-out. Repaid with 50% interest when the marker clears.',
 };
 
 // ---------------------------------------------------------------------------
@@ -140,6 +154,17 @@ const DETAILED_DESCRIPTIONS: Record<number, string> = {
   28: 'Every third roll — regardless of outcome, phase, or dice values — the Bookkeeper adds a floor-scaled bonus to the payout pool. You can count it out loud: "One, two, THREE." The count resets when a new shooter steps up.',
   29: 'Every fifth blank roll in a row during the point phase — no Point Hit, no Seven Out — triggers a release: +0.75 Hype and a floor-scaled cash bonus. Each blank roll builds pressure; every five it releases, so long point phases become something to root for. The count resets whenever the point resolves.',
   30: 'When the dice fall — any roll whose total is below the previous roll\'s total — the Contrarian adds a floor-scaled bonus to the payout pool. Going down? Bank some cash. Different reward from The Momentum (Hype on ascent) and The Echo (big Hype on repeat) — together the three cover nearly every roll of a shooter with distinct rewards.',
+  // ── FB-043 rail crew — first wave ──
+  31: 'The Wingman watches their left. Whenever the crew member in the seat to their left adds Hype on a roll, the Wingman adds a floor-scaled cash bonus (0.4× max bet) to the payout pool — amplified by Hype like any crew cash. An empty seat on their left means no partner. Put them right of a Hype crew member; put a Hype Man to their right and the chain keeps going.',
+  32: 'The Hype Man watches their left. Whenever the crew member in the seat to their left adds cash on a roll, the Hype Man adds +0.35 Hype. An empty seat on their left means no partner. The mirror of the Wingman — alternate the two and one roll can run the whole rail.',
+  33: 'If the crew member to their left fired this roll, the Roadie runs their ability a second time. Never a Dice crew member (a second re-roll could undo a save) and never another Roadie. One crew member\'s ability runs at most 3 times in a roll, however it\'s copied.',
+  34: 'Before the crew member to their right takes their turn, the Understudy checks whether that crew member\'s ability would fire — from the Understudy\'s seat — and, if it would, uses it first. The Mimic copies whoever fired before it; the Understudy copies the one coming next. A copy can copy a copy, three deep at most.',
+  35: 'The Bodyguard never fires. Instead, the crew members on either side of them are protected: Mme. Le Prix can\'t charm them (she picks someone else — the Bodyguard is fair game), and they keep firing through The Emissary\'s blackout (still a roll late). Seat them between your two most important crew.',
+  36: 'The Middle Child only works between two crew members. On a roll where either neighbour\'s ability would fire, the Middle Child adds half of it — Hype, crew cash and multipliers only (half a re-roll isn\'t a thing). Two strong neighbours, two half-copies.',
+  37: 'Every roll your Hype is above 2.0×, the Fence cashes out the excess as crew cash — 0.2× max bet for every 0.1× of Hype — and Hype drops to 2.0×. That roll pays at 2.0×, but the cash is banked: it can\'t bleed away (The Commander) or reset on a Seven Out.',
+  38: 'On a winning roll, the Alchemist takes all the crew cash added before them that roll and turns it into a multiplier: ×(1 + 0.5 for every max bet taken). A multiplier scales the whole payout — your bets\' winnings included — so the Alchemist pays off when the base win is big. Seat them after your cash crew.',
+  39: 'On a Seven Out, the Arsonist burns the Hype the reset is about to take: half of everything above 1.0× becomes a one-shot multiplier on your next win (at 3.0× Hype, that\'s ×2.0). A bigger burn replaces a smaller one; the next win spends it.',
+  40: 'On every come-out roll the Loan Shark lends you crew cash — 1.5× max bet, amplified by Hype like any crew cash. It\'s all borrowed: when the marker clears, the debt is repaid with 50% interest from your bankroll. Can\'t cover it? They take what\'s there and leave. Firing them collects what you owe, too.',
 };
 
 // ---------------------------------------------------------------------------
@@ -188,6 +213,15 @@ const UNLOCK_DESCRIPTIONS: Record<number, string> = {
   13: 'Have 4 or more distinct crew bonuses activate in a single cascade.',
   14: 'Clear all 27 Gauntlet markers and defeat The Architect in a single run (win the game once).',
   15: 'Clear all 3 markers of any Gauntlet floor with only 1 crew member in your slots each time you clear.',
+  // ── FB-043 rail crew — first wave ──
+  33: 'Discover the Feedback Loop.',
+  34: 'Have The Mimic fire 25 times.',
+  35: 'Clear Mme. Le Prix without her charm landing on the same crew member twice.',
+  36: 'Have both neighbours of your centre seat fire on the same roll, 10 times in one run.',
+  37: 'Reach 4.0× Hype.',
+  38: 'Earn 5× the max bet in crew cash on one roll.',
+  39: 'Seven Out at 3.0× Hype or more.',
+  40: 'Clear a marker after dropping below 10% of its target.',
 };
 
 // ---------------------------------------------------------------------------
@@ -207,6 +241,9 @@ const ALL_CREW: CrewMember[] = [
   evenKeel, doorman, grinder,
   handicapper, mirror,
   bookkeeper, pressureCooker, contrarian,
+  // FB-043 rail crew — first wave (IDs 31–40). Wave two (41–52) arrives in Phase 6.
+  wingman, hypeMan, roadie, understudy, bodyguard, middleChild,
+  fence, alchemist, arsonist, loanShark,
 ];
 
 async function seed(): Promise<void> {
@@ -227,12 +264,12 @@ async function seed(): Promise<void> {
     cooldownType:        crew.cooldownType,
     visualId:            crew.visualId,
     description:         BRIEF_DESCRIPTIONS[crew.id] ?? null,
-    rarity:              RARITY[crew.id] ?? 'Common',
+    rarity:              RARITY[crew.id] ?? crew.rarity,
     briefDescription:    BRIEF_DESCRIPTIONS[crew.id] ?? null,
     detailedDescription: DETAILED_DESCRIPTIONS[crew.id] ?? null,
     unlockDescription:   UNLOCK_DESCRIPTIONS[crew.id] ?? '',
     unlockQuote:         UNLOCK_QUOTES[crew.id] ?? null,
-    isStarterRoster:     (RARITY[crew.id] === 'Starter'),
+    isStarterRoster:     ((RARITY[crew.id] ?? crew.rarity) === 'Starter'),
   }));
 
   // Upsert: safe to re-run. Updates all fields if they've changed.

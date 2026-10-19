@@ -108,6 +108,31 @@ export function isStarterOnlyPub(markerIndex: number): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// Buy Another Round (FB-043) — the pub re-draw
+// ---------------------------------------------------------------------------
+
+/** Rounds a player may buy in one pub visit. */
+export const MAX_ROUNDS_PER_PUB = 3;
+/** The first round costs this × the cleared marker's max bet; each round after doubles. */
+export const ROUND_BASE_MULT  = 0.5;
+export const ROUND_GROWTH     = 2;
+
+/**
+ * The price of the next round at the pub before `markerIndex` after
+ * `roundsBought` rounds this visit — or null when no round is on offer: the
+ * opening pub (FB-043 sim: a round there spends the $40 you need for Floor 1),
+ * or the visit's rounds are used up. Same base as hire costs (the cleared
+ * marker's max bet), rounded to the dollar.
+ */
+export function getRoundPriceCents(markerIndex: number, roundsBought: number): number | null {
+  if (isOpeningPub(markerIndex) || roundsBought >= MAX_ROUNDS_PER_PUB) return null;
+  const cleared = GAUNTLET[markerIndex - 1];
+  if (cleared === undefined) return null;
+  const maxBet = Math.floor(cleared.targetCents * 0.10);
+  return Math.max(100, Math.round(ROUND_BASE_MULT * maxBet * ROUND_GROWTH ** roundsBought / 100) * 100);
+}
+
+// ---------------------------------------------------------------------------
 // Boss rule & reward types
 // ---------------------------------------------------------------------------
 

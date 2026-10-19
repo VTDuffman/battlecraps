@@ -350,4 +350,46 @@ export const DEV_SCENARIOS: readonly DevScenario[] = [
     // Pass line pays 1:1 on the point, so this lands at target + pass line.
     bankrollCents: target(ARCHITECT) - FINAL_PASS_LINE,
   },
+
+  // ── FB-043 crew synergies — the first wave (IDs 31–40) ────────────────────
+  {
+    // The Feedback Loop's core on Floor 2: the Lookout adds Hype → the Wingman
+    // pays → the Hype Man adds Hype. Roll a 6 on either die to see the chain.
+    name:          'Rail — Feedback core (Lookout · Wingman · Hype Man)',
+    markerIndex:   3,
+    crew:          [16, 31, 32],
+    bankrollCents: 20_000,
+  },
+  {
+    // ADVANCE → the pub: the Lookout and Ace are seated, so a synergy card
+    // (Wingman / Hype Man) leads the draft. $300+ to buy rounds ($15 · $30 · $60).
+    name:          'Pub — synergy card + Buy Another Round',
+    markerIndex:   4,
+    entry:         'transition',
+    crew:          [16, 17, 18],
+  },
+  {
+    // The Loan Shark lends 1.5× max bet on every come-out; clear the marker to
+    // see them collect (debt + 50%). Fire them at the pub and they collect too.
+    name:          'Rail — Loan Shark (borrowed cash)',
+    markerIndex:   4,
+    crew:          [40, 17, 18],
+    ignoreUnlocks: true,
+  },
+  {
+    // The Fence cashes Hype above 2.0× into crew cash every roll; the Arsonist
+    // burns it on a 7-out into a multiplier for the next win.
+    name:          'Rail — Fence + Arsonist (converters)',
+    markerIndex:   13,
+    crew:          [16, 19, 37, 39],
+    ignoreUnlocks: true,
+  },
+  {
+    // Copiers: the Understudy copies the Shark first; the Middle Child takes half
+    // of the Shark and the Roadie; the Roadie fires the Middle Child again.
+    name:          'Rail — Understudy · Shark · Middle Child · Roadie',
+    markerIndex:   13,
+    crew:          [34, 8, 36, 33],
+    ignoreUnlocks: true,
+  },
 ];

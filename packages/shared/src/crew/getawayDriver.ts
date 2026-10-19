@@ -1,5 +1,5 @@
 // =============================================================================
-// CREW: THE GETAWAY DRIVER (FB-043 — survival Legendaries, 2026-10-19)
+// CREW: THE GETAWAY DRIVER (FB-043 — survival Legendaries, 2026-10-19) — PARKED (cut after the sim; see PARKED_IDS)
 // packages/shared/src/crew/getawayDriver.ts
 //
 // Category:  TABLE · Legendary · Floor 6+ (the rarity gate holds Legendaries to Floor 7)

@@ -122,6 +122,8 @@ On sign-off, Phase 4 makes these the shipped defaults (`DEFAULT_RAIL_CREW_TUNING
 
 ## Addendum (2026-10-18) — signed off; the synergy card, dismissal and the late buffs
 
+> **Correction (Phase 4):** dismissal was already in the game (the pub's hold-to-fire ✕, any time). The "dismissal on" rows below are the real game; "off" was a hypothetical.
+
 **Signed off:** the proposed tuning above is now the shipped default (`DEFAULT_RAIL_CREW_TUNING`). The Alchemist (wins only) and the Anchor (per fire) fixes are permanent. Rounds are 0.5× ×2, not at the opening pub. Added: **the synergy card** (design §8.1) and **dismissal** (design §8.2). Raw output: `scripts/sim/baselines/fb-043/features.md`, `late.md`.
 
 ### The pub features (shipped numbers; smart players n = 600, chasers n = 1,500)

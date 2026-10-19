@@ -29,6 +29,8 @@ export {
   OPENING_BANKROLL_CENTS,
   isOpeningPub,
   isStarterOnlyPub,
+  getRoundPriceCents,
+  MAX_ROUNDS_PER_PUB,
   CREW_CASH_SCALE_BY_FLOOR,
   getCrewCashBaseCents,
 } from './config.js';

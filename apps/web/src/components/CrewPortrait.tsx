@@ -21,7 +21,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { getCrewCashBaseCents } from '@battlecraps/shared';
+import { getCrewCashBaseCents, RAIL_CREW_TUNING } from '@battlecraps/shared';
 import { useGameStore } from '../store/useGameStore.js';
 import { playCharmDaze } from '../hooks/useCrowdAudio.js';
 
@@ -70,6 +70,15 @@ const ABILITY_DESCRIPTIONS: Record<number, string> = {
   13: 'Copies the ability of the last crew member that fired. Copying a once-per-shooter save uses it up until the next shooter.',
   14: 'Raises the table bet ceiling from 10% to 15% of the marker target.',
   15: 'Adds +1.0× Hype on the first Seven Out per shooter — carried over to give the next shooter a head start.',
+  // ── FB-043 rail crew — first wave (IDs 31–40); Wingman / Loan Shark are cash crew (below) ──
+  32: `When the crew member to their left adds cash, +${RAIL_CREW_TUNING.hypeMan.hype}× Hype.`,
+  33: 'Fires the crew member to their left again (never a Dice crew member, never another Roadie).',
+  34: 'Copies the crew member to their right — uses their ability first, from this seat.',
+  35: "Their neighbours can't be charmed and keep firing through a blackout.",
+  36: `With a neighbour on each side, adds ${Math.round(RAIL_CREW_TUNING.middleChild.share * 100)}% of each one's Hype, cash and multipliers.`,
+  37: `Every roll Hype is above ${RAIL_CREW_TUNING.fence.ceiling.toFixed(1)}×, cashes the excess out as crew cash (${(RAIL_CREW_TUNING.fence.cashPerHype / 10).toFixed(1)}× max bet per 0.1×) — Hype drops to ${RAIL_CREW_TUNING.fence.ceiling.toFixed(1)}×.`,
+  38: `On a win, turns the crew cash added before them into a multiplier: ×(1 + ${RAIL_CREW_TUNING.alchemist.multPerMaxBet} per max bet).`,
+  39: `On a Seven Out, ${Math.round(RAIL_CREW_TUNING.arsonist.burnShare * 100)}% of the Hype above 1.0× becomes a one-shot multiplier on your next win.`,
   // ── IDs 16–30: Starter roster ──────────────────────────────────────────
   16: 'Adds +0.30× Hype whenever a 6 appears on either die.',
   19: 'Adds +0.3× Hype whenever this roll\'s total is higher than the last.',
@@ -97,6 +106,9 @@ const CREW_ADDITIVE_MULTS: Record<number, number> = {
   28: 0.25,  // The Bookkeeper
   29: 0.75,  // The Pressure Cooker
   30: 0.25,  // The Contrarian
+  // FB-043 (from the shared tuning)
+  31: RAIL_CREW_TUNING.wingman.cashMult,   // The Wingman
+  40: RAIL_CREW_TUNING.loanShark.loanMult, // The Loan Shark
 };
 
 const CREW_ADDITIVE_TRIGGERS: Record<number, string> = {
@@ -111,6 +123,9 @@ const CREW_ADDITIVE_TRIGGERS: Record<number, string> = {
   28: 'on every 3rd roll of the shooter',
   29: 'on every 5th blank point-phase roll in a row (also +0.75× Hype)',
   30: "when this roll's total is lower than the last",
+  // FB-043
+  31: 'when the crew member to their left adds Hype',
+  40: `on every come-out — borrowed: repaid ×${RAIL_CREW_TUNING.loanShark.interest} when the marker clears (can't pay? they take what's there and leave)`,
 };
 
 function getAbilityDesc(crewId: number, markerIndex: number): string {
@@ -165,6 +180,17 @@ const BARK_LINES: Record<number, string> = {
   28: '"On the books."',  // The Bookkeeper
   29: '"RELEASE!"',       // The Pressure Cooker
   30: '"Going down."',    // The Contrarian
+  // ── IDs 31–40: FB-043 rail crew, first wave ────────────────────────────
+  31: '"Got you!"',               // The Wingman
+  32: '"MAKE SOME NOISE!"',       // The Hype Man
+  33: '"One more time!"',         // The Roadie
+  34: '"I know your lines."',     // The Understudy
+  35: '"Not on my watch."',       // The Bodyguard
+  36: '"What about ME?"',         // The Middle Child
+  37: '"I know a guy."',          // The Fence
+  38: '"Gold into more gold."',   // The Alchemist
+  39: '"Let it burn."',           // The Arsonist
+  40: '"Take it. Take it all."',  // The Loan Shark
 };
 
 function getBark(crewId: number | null, crewName: string | null): string {
@@ -216,6 +242,17 @@ export const CREW_EMOJI: Record<number, string> = {
   28: '📒', // The Bookkeeper — +$60 on every 3rd shooter roll
   29: '💥', // The Pressure Cooker — +Hype + floor-scaled bonus after 5 blank rolls
   30: '📉', // The Contrarian — floor-scaled bonus when roll total falls
+  // ── IDs 31–40: FB-043 rail crew, first wave ────────────────────────────
+  31: '🤝', // The Wingman — cash when the left neighbour adds Hype
+  32: '📣', // The Hype Man — Hype when the left neighbour adds cash
+  33: '🎸', // The Roadie — fires the left neighbour again
+  34: '🎭', // The Understudy — copies the right neighbour
+  35: '🛡️', // The Bodyguard — guards the neighbours
+  36: '👶', // The Middle Child — half of each neighbour
+  37: '💰', // The Fence — cashes out Hype
+  38: '⚗️', // The Alchemist — cash into ×Mult
+  39: '🔥', // The Arsonist — burns Hype on a 7-out
+  40: '🦈', // The Loan Shark — lends, then collects
 };
 
 // Die face Unicode characters — index 0 unused; indices 1–6 map to ⚀–⚅

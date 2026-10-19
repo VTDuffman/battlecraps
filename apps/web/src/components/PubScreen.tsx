@@ -20,16 +20,20 @@
 // =============================================================================
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   isBossMarker,
   isOpeningPub,
   GAUNTLET,
   getSlotsAfterBossComp,
+  getMinBet,
+  MAX_ROUNDS_PER_PUB,
 } from '@battlecraps/shared';
 import { useGameStore, selectBankrollDisplay } from '../store/useGameStore.js';
 import type { CrewRosterEntry, PubDraftEntry } from '../store/useGameStore.js';
 import { getFloorTheme } from '../lib/floorThemes.js';
 import { CREW_EMOJI } from './CrewPortrait.js';
+import { playRoundPour } from '../hooks/useCrowdAudio.js';
 
 // ---------------------------------------------------------------------------
 // Category badge styles
@@ -96,9 +100,11 @@ interface CrewCardProps {
   isSelected: boolean;
   canAfford:  boolean;
   onClick:    () => void;
+  /** FB-043: names of the seated crew this card works with. */
+  worksWithNames: string[];
 }
 
-const CrewCard: React.FC<CrewCardProps> = ({ crew, isSelected, canAfford, onClick }) => {
+const CrewCard: React.FC<CrewCardProps> = ({ crew, isSelected, canAfford, onClick, worksWithNames }) => {
   const cat     = CATEGORY_STYLES[crew.abilityCategory] ?? CATEGORY_STYLES['WILDCARD']!;
   const portrait = CATEGORY_PORTRAIT_BG[crew.abilityCategory] ?? 'bg-stone-700/40 border-stone-600/50';
   const rarity  = RARITY_STYLES[crew.rarity] ?? RARITY_STYLES['Common']!;
@@ -115,10 +121,18 @@ const CrewCard: React.FC<CrewCardProps> = ({ crew, isSelected, canAfford, onClic
         isSelected
           ? 'bg-amber-800/50 border-amber-400/80 shadow-lg shadow-amber-500/20'
           : canAfford
-            ? 'bg-stone-900/70 border-amber-700/30 hover:border-amber-500/60 hover:bg-amber-900/30'
+            ? crew.isSynergy
+              ? 'bg-stone-900/70 border-yellow-400/70 shadow-md shadow-yellow-500/20 hover:bg-amber-900/30'
+              : 'bg-stone-900/70 border-amber-700/30 hover:border-amber-500/60 hover:bg-amber-900/30'
             : 'bg-stone-900/30 border-stone-700/30 opacity-50 cursor-not-allowed',
       ].join(' ')}
     >
+      {/* FB-043: the synergy card — works with someone on your rail */}
+      {crew.isSynergy && (
+        <div className="absolute -top-2 right-1 px-1 rounded-sm bg-yellow-500 text-stone-900 font-pixel text-r-8 leading-tight shadow">
+          ★ SYNERGY
+        </div>
+      )}
       {/* Selected indicator */}
       {isSelected && (
         <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-2 h-2 bg-amber-400 rotate-45" />
@@ -157,6 +171,13 @@ const CrewCard: React.FC<CrewCardProps> = ({ crew, isSelected, canAfford, onClic
       <div className="font-mono text-r-10 text-amber-300/60 leading-tight flex-1">
         {crew.briefDescription ?? '???'}
       </div>
+
+      {/* FB-043: WORKS WITH — the seated crew this one plays off */}
+      {worksWithNames.length > 0 && (
+        <div className={['font-pixel text-r-8 leading-snug', crew.isSynergy ? 'text-yellow-300' : 'text-amber-300/70'].join(' ')}>
+          WORKS WITH: {worksWithNames.join(' · ').toUpperCase()}
+        </div>
+      )}
 
       {/* Cost */}
       <div
@@ -366,6 +387,12 @@ export const PubScreen: React.FC = () => {
 
   const pubDraft      = useGameStore((s) => s.pubDraft);
   const fetchPubDraft = useGameStore((s) => s.fetchPubDraft);
+  // FB-043 Buy Another Round
+  const pubRounds     = useGameStore((s) => s.pubRounds);
+  const pubRoundSeq   = useGameStore((s) => s.pubRoundSeq);
+  const buyRound      = useGameStore((s) => s.buyRound);
+  const reduceMotion  = useReducedMotion();
+  const [pouring, setPouring] = useState(false);
   const [draftLoading, setDraftLoading] = useState(true);
 
   // Guard against React StrictMode's double-effect invocation: both calls would
@@ -437,6 +464,28 @@ export const PubScreen: React.FC = () => {
   }, [recruitCrew]);
 
   const canHire = selectedCrew !== null && selectedSlot !== null && !isLoading;
+
+  // FB-043: Buy Another Round — price climbs each round this visit; never at the
+  // opening pub; never one that leaves less than the next table's minimum bet.
+  const roundPrice     = pubRounds?.nextRoundPriceCents ?? null;
+  const roundsLeft     = MAX_ROUNDS_PER_PUB - (pubRounds?.roundsBought ?? 0);
+  const canAffordRound = roundPrice !== null && bankroll - roundPrice >= getMinBet(currentMarkerIndex);
+  const handleRound = useCallback(async () => {
+    if (roundPrice === null || !canAffordRound || isLoading || pouring) return;
+    setPouring(true);
+    setErrorMsg(null);
+    playRoundPour();
+    try {
+      await buyRound();
+      setSelectedCrew(null);
+      setSelectedSlot(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'The bar is closed.');
+    } finally {
+      // The fresh-round moment runs ~0.8 s; keep the button down for it.
+      setTimeout(() => setPouring(false), 800);
+    }
+  }, [roundPrice, canAffordRound, isLoading, pouring, buyRound]);
 
   return (
     <div
@@ -514,21 +563,67 @@ export const PubScreen: React.FC = () => {
         )}
 
         {!draftLoading && (
-          <div className={['grid gap-1', pubDraft.length === 2 ? 'grid-cols-2 w-2/3 mx-auto' : 'grid-cols-3'].join(' ')}>
-            {pubDraft.map((crew) => (
-              <CrewCard
-                key={crew.id}
-                crew={crew}
-                isSelected={selectedCrew?.id === crew.id}
-                canAfford={bankroll >= crew.hireCostCents}
-                onClick={() => handleCrewClick(crew)}
-              />
+          <div className={['relative grid gap-1', pubDraft.length === 2 ? 'grid-cols-2 w-2/3 mx-auto' : 'grid-cols-3'].join(' ')}>
+            {/* FB-043: a fresh round — the bartender slides it down the bar */}
+            <AnimatePresence>
+              {pouring && (
+                <motion.div
+                  key={`pour-${pubRoundSeq}`}
+                  className="absolute -top-5 left-1/2 -translate-x-1/2 z-10 font-pixel text-r-10 text-yellow-200 whitespace-nowrap pointer-events-none"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.25 }}
+                >
+                  🍺 ANOTHER ROUND!
+                </motion.div>
+              )}
+            </AnimatePresence>
+            {pubDraft.map((crew, i) => (
+              <motion.div
+                key={`${pubRoundSeq}-${crew.id}`}
+                className="flex"
+                initial={pubRoundSeq === 0 || reduceMotion ? false : { opacity: 0, x: 60, rotate: 6 }}
+                animate={{ opacity: 1, x: 0, rotate: 0 }}
+                transition={{ type: 'spring', stiffness: 260, damping: 22, delay: 0.25 + i * 0.12 }}
+              >
+                <div className="w-full">
+                  <CrewCard
+                    crew={crew}
+                    isSelected={selectedCrew?.id === crew.id}
+                    canAfford={bankroll >= crew.hireCostCents}
+                    onClick={() => handleCrewClick(crew)}
+                    worksWithNames={crew.worksWith.map((id) => crewNameMap[id] ?? `#${id}`).map((n) => n.replace(/^The /, ''))}
+                  />
+                </div>
+              </motion.div>
             ))}
             {pubDraft.length === 0 && (
               <div className="col-span-3 text-center font-mono text-r-18 text-amber-300/40 py-4">
                 No crew available to hire.
               </div>
             )}
+          </div>
+        )}
+
+        {/* FB-043: Buy Another Round (not at the opening pub) */}
+        {!draftLoading && !isOpening && pubRounds !== null && (
+          <div className="mt-1.5 flex justify-center">
+            <button
+              type="button"
+              onClick={() => { void handleRound(); }}
+              disabled={roundPrice === null || !canAffordRound || isLoading || pouring}
+              className={[
+                'px-3 py-1 rounded border font-pixel text-r-10 tracking-wide transition-colors',
+                roundPrice !== null && canAffordRound && !pouring
+                  ? 'border-yellow-500/60 bg-yellow-900/30 text-yellow-200 hover:bg-yellow-800/40'
+                  : 'border-stone-700/40 bg-stone-900/30 text-stone-500 cursor-not-allowed',
+              ].join(' ')}
+            >
+              {roundPrice === null
+                ? "🍺 BAR'S CLOSED"
+                : `🍺 BUY ANOTHER ROUND · ${formatCents(roundPrice)} (${roundsLeft} LEFT)`}
+            </button>
           </div>
         )}
       </section>

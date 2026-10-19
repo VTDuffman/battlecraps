@@ -19,6 +19,7 @@ import { rollsPlugin }      from '../../routes/rolls.js';
 import { bootstrapPlugin }  from '../../routes/runs.js';
 import { recruitPlugin }    from '../../routes/recruit.js';
 import { pubDraftPlugin }   from '../../routes/pubDraft.js';
+import { crewPlugin } from '../../routes/crew.js';
 import { leaderboardPlugin } from '../../routes/leaderboard.js';
 import { authPlugin }       from '../../routes/auth.js';
 import { devPlugin, devAccountPlugin } from '../../routes/dev.js';
@@ -49,6 +50,7 @@ export async function buildTestApp(): Promise<FastifyInstance> {
   await app.register(bootstrapPlugin,  { prefix: '/api/v1' });
   await app.register(recruitPlugin,    { prefix: '/api/v1' });
   await app.register(pubDraftPlugin,   { prefix: '/api/v1' });
+  await app.register(crewPlugin,       { prefix: '/api/v1' });
   await app.register(leaderboardPlugin, { prefix: '/api/v1' });
   await app.register(authPlugin,       { prefix: '/api/v1' });
   await app.register(devPlugin,        { prefix: '/api/v1' });

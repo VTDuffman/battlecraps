@@ -1474,6 +1474,19 @@ function playGlassClinkSting(ctx: AudioContext, dest: AudioNode): void {
   strikeBell(ctx, dest, 3520, t0 + 0.05, 0.02, 0.7);
 }
 
+/**
+ * FB-043: Buy Another Round — a short pour (a gurgle of filtered noise that
+ * rises as the glass fills) and the glass set down with a clink.
+ */
+function playRoundPourSting(ctx: AudioContext, dest: AudioNode): void {
+  const t0 = ctx.currentTime + 0.01;
+  for (let i = 0; i < 5; i++) {
+    seaNoise(ctx, dest, t0 + i * 0.07, 0.09, { type: 'bandpass', from: 500 + i * 140, to: 700 + i * 160, q: 4 }, 0.07, 0.01);
+  }
+  strikeBell(ctx, dest, 2349, t0 + 0.42, 0.03, 0.8);
+  strikeBell(ctx, dest, 3136, t0 + 0.46, 0.018, 0.6);
+}
+
 /** FB-042: the trapped crew member knocks on the glass — two muffled taps. */
 function playGlassKnockSting(ctx: AudioContext, dest: AudioNode): void {
   const t0 = ctx.currentTime + 0.01;
@@ -1652,6 +1665,11 @@ export function playCharmDaze(): void {
 }
 
 /** FB-042: a crew member settles under Le Prix's glass. */
+/** FB-043: Buy Another Round — the pour and the clink. */
+export function playRoundPour(): void {
+  playStandalone(playRoundPourSting);
+}
+
 export function playGlassClink(): void {
   playStandalone(playGlassClinkSting);
 }

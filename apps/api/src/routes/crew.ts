@@ -8,6 +8,9 @@
 //   - Allowed in any status except GAME_OVER (can fire at table, mid-point,
 //     or at the pub to make room before hiring).
 //   - No bankroll refund — you paid for them, they're gone.
+//   - FB-043: a Loan Shark you owe collects on the way out (debt + interest,
+//     as at a marker clear; can't pay → they take what's there). Firing them
+//     can't dodge the debt.
 //   - Slot is nulled out and the run is persisted immediately.
 // =============================================================================
 
@@ -16,6 +19,7 @@ import { eq, and } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { runs, type StoredCrewSlots } from '../db/schema.js';
 import { requireClerkAuth } from '../lib/clerkAuth.js';
+import { collectLoanSharkDebts } from '@battlecraps/shared';
 import { resolveUserByClerkId } from '../lib/resolveUser.js';
 
 interface FireParams {
@@ -71,11 +75,18 @@ export async function crewPlugin(app: FastifyInstance): Promise<void> {
       const firedCrewId = run.crewSlots[slotIndex]?.crewId;
       const clearFreeze = firedCrewId === 3 && run.mechanicFreeze != null;
 
+      // ── 5b. FB-043: a Loan Shark collects what you owe on the way out ─────────
+      const leaving = run.crewSlots[slotIndex];
+      const collection = leaving ? collectLoanSharkDebts([leaving], run.bankrollCents) : null;
+      const loanCollectedCents = collection?.collections[0]?.paidCents ?? 0;
+      const bankrollCents = collection && collection.collections.length > 0 ? collection.bankrollCents : run.bankrollCents;
+
       // ── 6. Persist (optimistic lock via updatedAt) ────────────────────────────
       const updated = await db
         .update(runs)
         .set({
           crewSlots:      newCrewSlots,
+          bankrollCents,
           ...(clearFreeze ? { mechanicFreeze: null } : {}),
           updatedAt:      new Date(),
         })
@@ -88,7 +99,10 @@ export async function crewPlugin(app: FastifyInstance): Promise<void> {
         });
       }
 
-      return reply.send({ crewSlots: updated[0].crewSlots });
+      return reply.send({
+        crewSlots: updated[0].crewSlots,
+        ...(loanCollectedCents > 0 ? { bankrollCents, loanCollectedCents } : {}),
+      });
     },
   );
 }

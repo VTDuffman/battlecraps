@@ -88,6 +88,10 @@ export interface StoredPubDraft {
   crewIds:       number[];
   /** Subset of crewIds that were guaranteed (newly unlocked this run). */
   guaranteedIds: number[];
+  /** FB-043: the draft's synergy card (works with someone seated), if any. */
+  synergyId?:    number;
+  /** FB-043: Buy Another Round — rounds bought this visit (absent = 0). Resets with the draft. */
+  rounds?:       number;
 }
 
 export type StoredCrewSlots = [

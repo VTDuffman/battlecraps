@@ -1,5 +1,5 @@
 // =============================================================================
-// CREW: THE FIXER (FB-043 — survival Legendaries, 2026-10-19)
+// CREW: THE FIXER (FB-043 — survival Legendaries, 2026-10-19) — PARKED (cut after the sim; see PARKED_IDS)
 // packages/shared/src/crew/fixer.ts
 //
 // Category:  WILDCARD · Legendary · Floor 6+ (the rarity gate holds Legendaries to Floor 7)

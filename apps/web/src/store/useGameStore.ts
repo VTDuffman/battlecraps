@@ -197,6 +197,17 @@ export interface PubDraftEntry {
   detailedDescription: string | null;
   unlockDescription:   string;
   isGuaranteed:        boolean;
+  /** FB-043: the draft's synergy card — works with someone on the rail. */
+  isSynergy:           boolean;
+  /** FB-043: the seated crew this card works with (crew IDs) — the WORKS WITH hint. */
+  worksWith:           number[];
+}
+
+/** FB-043: Buy Another Round state for the current pub visit. */
+export interface PubRounds {
+  roundsBought:        number;
+  /** Null when no round is on offer (the opening pub, or this visit's rounds are used). */
+  nextRoundPriceCents: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -659,6 +670,12 @@ export interface GameState {
    * Empty until fetchPubDraft() resolves. Cleared on connectToRun.
    */
   pubDraft: PubDraftEntry[];
+
+  /** FB-043: Buy Another Round for this pub visit (null until the draft loads). */
+  pubRounds: PubRounds | null;
+
+  /** FB-043: bumps on every round bought — PubScreen replays the fresh-round moment. */
+  pubRoundSeq: number;
 
   /**
    * True when there are unacknowledged unlocks AND no cascade animations are
@@ -1125,6 +1142,13 @@ export interface GameActions {
    */
   fetchPubDraft(): Promise<void>;
 
+  /**
+   * FB-043 Buy Another Round: POST /runs/:id/pub-draft/round — pays the round
+   * and replaces the draft with the re-draw. Throws the server's message when
+   * refused (no rounds left, can't afford it).
+   */
+  buyRound(): Promise<void>;
+
   /** Clear the hype flash after the animation completes. */
   clearHypeFlash(): void;
 
@@ -1431,6 +1455,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
   unacknowledgedUnlocks: [],
   crewUnlockedThisRun:   [],
   pubDraft:              [],
+  pubRounds:             null,
+  pubRoundSeq:           0,
   unlockModalReady:      false,
   victoryShown:            false,
   victoryComplete:         false,
@@ -1512,6 +1538,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       unacknowledgedUnlocks:     [],
       crewUnlockedThisRun:       [],
       pubDraft:                  [],
+      pubRounds:                 null,
       unlockModalReady:          false,
       // Explicitly clear all last-roll display state so a new run never
       // inherits stale dice, result labels, or delta animations from the
@@ -1840,6 +1867,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       unacknowledgedUnlocks:     [],
       crewUnlockedThisRun:       [],
       pubDraft:                  [],
+      pubRounds:                 null,
       unlockModalReady:          false,
       executiveRating:           null,
       exceptionalBonus:          null,
@@ -2581,6 +2609,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
         // the next fetchPubDraft() always hits the server fresh and picks up
         // guaranteedPubDraftIds for newly unlocked crew.
         pubDraft:             [],
+        pubRounds:            null,
         unlockModalReady:     hasUnacknowledged,
       });
       // Pre-fetch the roster so PubScreen data is ready (or nearly so) on mount.
@@ -2969,7 +2998,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       throw new Error(err.error ?? `Fire failed: ${res.status}`);
     }
 
-    const data = (await res.json()) as { crewSlots: StoredCrewSlots };
+    const data = (await res.json()) as { crewSlots: StoredCrewSlots; bankrollCents?: number };
     // If The Mechanic was fired while a freeze was active, the server clears it.
     // We don't know which crew was fired here, so always sync from the server state.
     // Check if The Mechanic (crewId 3) is still in any slot.
@@ -2977,6 +3006,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
     set({
       crewSlots: data.crewSlots,
       ...(mechanicStillPresent ? {} : { mechanicFreeze: null }),
+      // FB-043: a Loan Shark you owe collected on the way out.
+      ...(data.bankrollCents !== undefined ? { bankroll: data.bankrollCents } : {}),
     });
   },
 
@@ -3065,11 +3096,35 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
         headers: { Authorization: `Bearer ${token ?? ''}` },
       });
       if (!res.ok) return;
-      const data = (await res.json()) as { draft: PubDraftEntry[] };
-      set({ pubDraft: data.draft });
+      const data = (await res.json()) as { draft: PubDraftEntry[] } & Partial<PubRounds>;
+      set({
+        pubDraft:  data.draft,
+        pubRounds: { roundsBought: data.roundsBought ?? 0, nextRoundPriceCents: data.nextRoundPriceCents ?? null },
+      });
     } catch {
       // Non-fatal — PubScreen handles empty draft gracefully.
     }
+  },
+
+  async buyRound() {
+    const { runId } = get();
+    if (!runId) throw new Error('No active run.');
+    const token = await get().getToken?.();
+    const res = await fetch(`${API_BASE}/api/v1/runs/${runId}/pub-draft/round`, {
+      method:  'POST',
+      headers: { Authorization: `Bearer ${token ?? ''}` },
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(err.error ?? `Round failed: ${res.status}`);
+    }
+    const data = (await res.json()) as { draft: PubDraftEntry[]; bankrollCents: number } & PubRounds;
+    set((st) => ({
+      pubDraft:    data.draft,
+      pubRounds:   { roundsBought: data.roundsBought, nextRoundPriceCents: data.nextRoundPriceCents },
+      bankroll:    data.bankrollCents,
+      pubRoundSeq: st.pubRoundSeq + 1,
+    }));
   },
 
   clearHypeFlash() {

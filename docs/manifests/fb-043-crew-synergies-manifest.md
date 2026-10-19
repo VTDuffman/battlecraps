@@ -1,7 +1,7 @@
 # Implementation Manifest: FB-043 Crew Synergies — "The Rail Is the Game"
 
 **Design doc:** `docs/design/fb-043-crew-synergies-design.md`
-**Status:** Phases 1–3 done locally (2026-10-18) — Phase 3 awaiting sign-off.
+**Status:** Phases 1–4 done locally (2026-10-19).
 
 **Rules:**
 - **Local only:** commit each phase locally; **nothing is pushed until Phase 9 is done and Mike signs off on the whole feature**.
@@ -83,6 +83,26 @@
 1c. **Dismissal:** `POST /runs/:id/crew/dismiss` (TRANSITION only, any number; no money back; memory goes) + a DISMISS control on the pub's rail.
 2. The pub button + price + the fresh-round moment.
 3. Seed + `CrewPortrait` tooltips for IDs 31–40; they enter the draft (the three Starters too).
+
+--- Implemented locally (2026-10-19):
+- **Cut first:** the survival Legendaries (Getaway Driver, Bail Bondsman, Fixer — IDs 53–55) are **parked** (`PARKED_IDS`: in the engine, never seeded / drafted; the sim skips them) to workshop later. The Ringleader and Cannibal reworks stay.
+- **Buy Another Round:**
+  - shared `getRoundPriceCents` / `MAX_ROUNDS_PER_PUB` (0.5× the cleared marker's max bet, ×2 a round, ≤ 3, null at the opening pub);
+  - `POST /runs/:id/pub-draft/round`: refuses at the opening pub, past 3 rounds, or when it'd leave less than the next table's min bet; keeps the guaranteed cards; optimistic lock;
+  - the round count lives in the saved draft (`StoredPubDraft.rounds`), so it resets with the draft — no new column. `GET /pub-draft` still never re-rolls.
+- **The synergy card:** `drawFill` puts `pickSynergyCard` first (`StoredPubDraft.synergyId`); every draft entry carries `isSynergy` + `worksWith` (seated crew IDs — the hint). `pubDraft.ts` refactored around a shared `loadPubContext` (the GET and the round draw the same way); parked crew filtered out.
+- **Dismissal:** already existed (the pub's hold-to-fire ✕, `DELETE /runs/:id/crew/:slot`). Added: firing a Loan Shark you owe collects first (`collectLoanSharkDebts`; the response carries `bankrollCents` / `loanCollectedCents`; the store updates the bankroll).
+- **The first wave in the game:**
+  - `seed.ts` seeds IDs 31–40 (brief / detailed / unlock copy; rarity from the crew file; the Wingman and Hype Man are Starters, so they're in every Starter-only pub);
+  - `CrewPortrait`: tooltips (the Wingman and Loan Shark as live cash amounts; every number read from `RAIL_CREW_TUNING`), barks, emoji.
+  - **The unlock conditions arrive in Phase 8**, so until then the non-Starters (33–40) are only draftable for an account that has them unlocked (Dev Panel → account unlocks).
+- **Client:**
+  - store `pubRounds` / `pubRoundSeq` / `buyRound()`;
+  - `PubScreen`: a gold ★ SYNERGY frame, WORKS WITH: names on every card, the 🍺 BUY ANOTHER ROUND · $X (n LEFT) button (BAR'S CLOSED when out; hidden at the opening pub), the fresh-round moment (cards dealt in one after another, "🍺 ANOTHER ROUND!", the `playRoundPour` pour + clink).
+- **Dev presets (+5 → 42):** Feedback core; pub — synergy card + rounds (transition entry); Loan Shark; Fence + Arsonist; Understudy · Shark · Middle Child · Roadie.
+- **Tests:** API integration 187 → 197 (`pubPhase4.test.ts`: the synergy card + hint, no partner → no synergy card, the round price ladder and the closed bar, a round re-draws and refresh keeps it, hiring from a re-drawn draft, no rounds at the opening pub, the min-bet guard, needs the draft first, firing a Loan Shark collects / leaves quietly); the test app now registers the crew routes. Shared 606.
+- **Proof:** golden master byte-identical, seeded economy sim byte-identical, typecheck + build clean.
+---
 
 🛑 **Gate:** pub presets — buy rounds, price climbs and resets, refresh keeps the draft; hire the first wave.
 

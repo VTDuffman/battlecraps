@@ -71,10 +71,16 @@ export const INEDIBLE_IDS: ReadonlySet<number> = new Set([
   53, 54, 55,
 ]);
 
-// ── FB-043 survival Legendaries (2026-10-19) ────────────────────────────────
+// ── FB-043 survival Legendaries (2026-10-19) — PARKED ──────────────────────
+// Simmed and cut for now (docs/design/fb-043-sim-results.md, Addendum III): none
+// beat a Starter in its seat. Kept in the engine to workshop later; never seeded,
+// so never drafted. Anything that lists the live roster must skip PARKED_IDS.
 export const GETAWAY_DRIVER_ID = 53;
 export const BAIL_BONDSMAN_ID  = 54;
 export const FIXER_ID          = 55;
+
+/** Parked crew — in the engine, never seeded or drafted (see above). */
+export const PARKED_IDS: ReadonlySet<number> = new Set([GETAWAY_DRIVER_ID, BAIL_BONDSMAN_ID, FIXER_ID]);
 
 /** The saves — what the reworked Ringleader forces on a 7-out, and the Cannibal may eat. */
 export const SAVE_IDS: ReadonlySet<number> = new Set([LEFTY_ID, FLOOR_WALKER_ID, LUCKY_CHARM_CREW_ID, MARTYR_ID]);

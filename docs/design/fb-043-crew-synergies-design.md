@@ -182,9 +182,9 @@ The sim found the named combos almost never came together: with 2-card drafts af
 - **The draft:** one card is drawn from the pool's crew who work with someone seated (same rules as every card — rarity gate, `minFloor`, unlocks, Starter-only first pubs); the rest are random. Nobody to work with (an empty rail, the opening pub) → all random. The synergy card is marked on the pub (**WORKS WITH: Holly**), the same hint as §7.
 - **Buy Another Round** re-draws it too.
 
-### 8.2 Dismissal (signed off 2026-10-18)
+### 8.2 Dismissal (signed off 2026-10-18 — already in the game)
 
-**Let a crew member go at the pub, for nothing back** — not selling, so the economy is untouched. The Lone Wolf needs it: without it the only way to keep seats empty is never to fill them, and the sim's Lone Wolf finished 2%; with it, 18–20%. Any number, any pub (not mid-marker). Their memory goes with them. (A Loan Shark's debt is always collected at the clear, before the pub, so dismissing them can't dodge it.)
+**It already existed:** the pub rail's hold-to-fire ✕ (`DELETE /runs/:id/crew/:slot`, `routes/crew.ts`) lets a crew member go at any time but game over, for nothing back. (Found in Phase 4: the Phase 3 sim's "no dismissal" rows were the hypothetical; the "on" rows are the real game.) FB-043 adds one rule: **firing a Loan Shark you owe collects first** (debt + interest, as at a clear; can't pay → they take what's there) — otherwise borrowing and firing them before the clear would dodge the debt. The original note: The Lone Wolf needs it: without it the only way to keep seats empty is never to fill them, and the sim's Lone Wolf finished 2%; with it, 18–20%. Any number, any pub (not mid-marker). Their memory goes with them. (A Loan Shark's debt is always collected at the clear, before the pub, so dismissing them can't dodge it.)
 
 ## 9. The Combo Book (discovery)
 

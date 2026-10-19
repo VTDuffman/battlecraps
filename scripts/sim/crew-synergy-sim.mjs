@@ -46,7 +46,7 @@ import {
   allCrewTemplates, getCrewTemplate, isDraftableOnFloor, charmCandidates, guardedSlots,
   blankTicksForSlots, applySlotEffects, collectLoanSharkDebts, feedCannibal, isEdible,
   RAIL_CREW_TUNING, resetRailCrewTuning, memList, OLD_PRO_ID, pickSynergyCard, worksWithSeated,
-  postBail, fixRollsGranted, SAVE_IDS,
+  postBail, fixRollsGranted, SAVE_IDS, PARKED_IDS,
 } from '../../packages/shared/dist/index.js';
 
 const MODE = process.argv[2] ?? 'headline';
@@ -495,7 +495,7 @@ function poolFor(policy, m, st, unlock) {
   const cleared = m - 1, starterOnly = m <= 1, nextFloor = floorOf(m);
   const seated = new Set(st.crew.filter(Boolean).map((x) => x.id));
   return TEMPLATES.filter((t) => {
-    if (seated.has(t.id) || MANUAL.has(t.id)) return false;
+    if (seated.has(t.id) || MANUAL.has(t.id) || PARKED_IDS.has(t.id)) return false;
     if (!isDraftableOnFloor(t.id, nextFloor)) return false;
     if (unlock === 'classic' && t.id > 30) return false;
     if (unlock === 'new' && !(t.rarity === 'Starter')) return false;

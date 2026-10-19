@@ -17,6 +17,7 @@
 import type { CrewMember, ExecuteResult, RollDiceFn, TurnContext } from '../types.js';
 import { runCrew } from './rail.js';
 import { RINGLEADER_ID } from './ids.js';
+import { RAIL_CREW_TUNING } from './tuning.js';
 
 export const ringleader: CrewMember = {
   id:               RINGLEADER_ID,
@@ -29,7 +30,7 @@ export const ringleader: CrewMember = {
   minFloor:         6,
 
   trigger(ctx: TurnContext): boolean {
-    return ctx.rollResult === 'POINT_HIT';
+    return ctx.rollResult === 'POINT_HIT' || (RAIL_CREW_TUNING.ringleader.alsoNaturals && ctx.rollResult === 'NATURAL');
   },
 
   apply(ctx: TurnContext, _rollDice: RollDiceFn): ExecuteResult {

@@ -5,7 +5,8 @@
 // Category:  TABLE · Uncommon · Floor 2+
 // Ability:   Anything that picks a crew member picks them — Mme. Le Prix's
 //            charm lands on them every time. While charmed or blacked out
-//            they're paid hazard pay: 0.5× max bet a roll. "Baa." … "Always me."
+//            they're paid hazard pay: 0.1× max bet a roll. "Baa." … "Always me."
+//            (0.5× in the design: Le Prix was cleared 100% — Phase 3 sim.)
 // Cooldown:  none
 //
 // The pick is in shared `charmCandidates`; the pay is their `benched` hook

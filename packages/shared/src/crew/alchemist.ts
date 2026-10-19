@@ -3,13 +3,15 @@
 // packages/shared/src/crew/alchemist.ts
 //
 // Category:  WILDCARD · Epic · Floor 4+
-// Ability:   Turns cash into ×Mult. Takes the crew cash added before them this
-//            roll and adds a multiplier of ×(1 + 0.1 per max bet taken).
-//            "Gold into more gold."
+// Ability:   Turns cash into ×Mult — on a winning roll only. Takes the crew
+//            cash added before them this roll and adds a multiplier of
+//            ×(1 + 0.5 per max bet taken). "Gold into more gold."
 // Cooldown:  none
 //
 // Additives are multiplied anyway, so this pays off when the BASE win is big —
-// a multiplier scales the whole payout, cash only adds to it.
+// a multiplier scales the whole payout, cash only adds to it. Wins only (Phase 3
+// sim): on a roll that pays nothing a multiplier multiplies nothing, so the old
+// every-roll rule destroyed the cash (one Alchemist took a rail from 98% to 44%).
 // =============================================================================
 
 import type { CrewMember, ExecuteResult, RailView, RollDiceFn, TurnContext } from '../types.js';
@@ -28,8 +30,7 @@ export const alchemist: CrewMember = {
   minFloor:         4,
 
   trigger(ctx: TurnContext, rail: RailView): boolean {
-    if (RAIL_CREW_TUNING.alchemist.winsOnly && !hasWin(ctx)) return false;
-    return ctx.crewCashBaseCents > 0 && ctx.additives > 0 && cashSoFar(rail) > 0;
+    return hasWin(ctx) && ctx.crewCashBaseCents > 0 && ctx.additives > 0 && cashSoFar(rail) > 0;
   },
 
   apply(ctx: TurnContext, _rollDice: RollDiceFn, rail: RailView): ExecuteResult {

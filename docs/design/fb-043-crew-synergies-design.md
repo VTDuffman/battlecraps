@@ -1,6 +1,6 @@
 # FB-043: Crew Synergies — "The Rail Is the Game" (Design)
 
-**Status:** Design agreed 2026-10-18 — pending the sim (gates everything player-facing) and an implementation manifest.
+**Status:** Design agreed 2026-10-18; Phase 3 sim signed off 2026-10-18 (`docs/design/fb-043-sim-results.md`) — the numbers below are the shipped ones.
 **Supersedes:** `crew-expansion-brainstorm.md` and `crew-synergies-brainstorm.md` (2026-05-20). Those predate every boss redesign (FB-030–FB-040), the FB-041 economy and the current roster numbering; a few of their ideas are carried over here (the Roadie, the Loan Shark, the Martyr's spirit).
 
 ---
@@ -25,6 +25,10 @@ It also adds:
 | 5 | How broken is allowed? | **Truly breaking combos are rare and late:** their key pieces are Epic / Legendary and only appear in the draft from Floor 4 / Floor 6 (§5.6). |
 | 6 | The Loner's ceiling, the Ringleader + Collector runaway | **Sim first** — decide caps on evidence (§13). |
 | 7 | Combos | **Unlockable and discoverable** in the same screen as the crew roster (§9). |
+| 8 | Sim sign-off (2026-10-18) | The Phase 3 numbers: Wingman 0.4, Hype Man 0.35, the Alchemist wins only ×0.5, the Anchor per fire, Scapegoat hazard pay 0.1; rounds 0.5× ×2 and not at the opening pub; no caps on the Loner or the Collector. |
+| 9 | Finding the pieces (sim: combos almost never came together) | **A synergy card in every draft** (§8.1): one card that works with your rail. |
+| 10 | The Lone Wolf without selling | **Dismissal** (§8.2): let a crew member go at the pub, for nothing back. |
+| 11 | Late combos that break | **Sim the late buffs** (Collector, Cannibal, Ringleader, Loner, Palindrome, Streaker) — results in `fb-043-sim-results.md` §Late buffs. |
 
 ## 3. The model — Balatro's scoring is already ours
 
@@ -61,8 +65,8 @@ Numbers are **starting values for the sim**, not final. Hire cost = `RARITY_COST
 
 | ID | Crew | Type | Rarity | From | Rule |
 |---|---|---|---|---|---|
-| 31 | **The Wingman** 🤝 | PAYOUT | Starter | F1 | When the crew to their **left adds Hype**, add cash: **0.3× max bet**. |
-| 32 | **The Hype Man** 📣 | HYPE | Starter | F1 | When the crew to their **left adds cash**, **+0.2 Hype**. |
+| 31 | **The Wingman** 🤝 | PAYOUT | Starter | F1 | When the crew to their **left adds Hype**, add cash: **0.4× max bet**. |
+| 32 | **The Hype Man** 📣 | HYPE | Starter | F1 | When the crew to their **left adds cash**, **+0.35 Hype**. |
 | 33 | **The Roadie** 🎸 | WILDCARD | Rare | F2 | **Fires the crew to their left again** (their `apply`, if they fired this roll). A retrigger. |
 | 34 | **The Understudy** 🎭 | WILDCARD | Epic | F4 | **Copies the crew to their right**: if the right neighbour's trigger holds now, apply their effect first. (The Mimic looks back; the Understudy looks ahead.) |
 | 35 | **The Bodyguard** 🛡️ | TABLE | Uncommon | F2 | Their neighbours **can't be charmed** (Le Prix picks someone else) and **keep firing through the Emissary's blackout** (still lagged). |
@@ -73,7 +77,7 @@ Numbers are **starting values for the sim**, not final. Hire cost = `RARITY_COST
 | ID | Crew | Type | Rarity | From | Rule |
 |---|---|---|---|---|---|
 | 37 | **The Fence** 💰 | PAYOUT | Rare | F2 | **Cashes out Hype:** every roll, Hype above **2.0×** becomes cash at **0.2× max bet per 0.1×**, and Hype drops to 2.0×. Banked cash can't bleed (the Commander) or reset (a 7-out). |
-| 38 | **The Alchemist** ⚗️ | WILDCARD | Epic | F4 | **Turns cash into ×Mult:** removes the crew cash added before them this roll and adds **×(1 + 0.1 per max bet removed)**. |
+| 38 | **The Alchemist** ⚗️ | WILDCARD | Epic | F4 | **Turns cash into ×Mult — on a winning roll:** removes the crew cash added before them this roll and adds **×(1 + 0.5 per max bet removed)**. *(Sim: every roll destroyed the cash on rolls that pay nothing.)* |
 | 39 | **The Arsonist** 🔥 | HYPE | Rare | F2 | **On a 7-out, burns the Hype:** the Hype lost to the reset (above 1.0×) becomes a one-shot **×(1 + lost ÷ 2)** on your next win. |
 | 40 | **The Loan Shark** 🦈 | PAYOUT | Uncommon | F2 | **+1.5× max bet on every come-out**, all borrowed. When the marker clears, the debt is repaid **with 50% interest** from the bankroll. If you can't cover it, they take what's there **and leave the crew**. |
 
@@ -92,7 +96,7 @@ Numbers are **starting values for the sim**, not final. Hire cost = `RARITY_COST
 |---|---|---|---|---|---|
 | 45 | **The Loner** 🐺 | WILDCARD | Epic | F4 | **×1.5 per empty slot** on wins. Empty slots include Board Seat / Cargo Hold's — the comps that add room *feed* them. (The rail tops out at 5 slots, so one crew member + four empties = ×5.06; cap: sim, §13.) |
 | 46 | **The Union Rep** ✊ | HYPE | Starter | F1 | **+0.05 Hype for each crew member who shares a type** with someone else on the rail (one pair = +0.10). Every roll. *(Cut from +0.15 in Phase 2 — it fires every roll, so it compounds over a shooter.)* |
-| 47 | **The Anchor** ⚓ | TABLE | Rare | F2 | **Rightmost slot only:** if **every other slot fired** this roll (no empties), **double this roll's crew cash**. |
+| 47 | **The Anchor** ⚓ | TABLE | Rare | F2 | **Rightmost slot only:** **+50% of this roll's crew cash for each other crew member who fired**. *(Sim: "everybody fired" almost never happened.)* |
 | 48 | **The Palindrome** 🔄 | WILDCARD | Epic | F4 | If the rail's types **read the same both ways** (empty counts as its own type — HYPE · PAYOUT · *Palindrome* · PAYOUT · HYPE, or empty · DICE · *Palindrome* · DICE · empty), **×2** on wins. |
 
 ### 5.5 Rule-breakers — stop playing craps (kept on purpose)
@@ -102,11 +106,11 @@ Numbers are **starting values for the sim**, not final. Hire cost = `RARITY_COST
 | 49 | **The Ringleader** 🎪 | WILDCARD | Legendary | F6 | **On a Point Hit, every crew member fires**, whatever their trigger (`apply` forced; DICE crew and saves — Lefty, Floor Walker, Lucky Charm, the Martyr — aren't forced). |
 | 50 | **The Insomniac** 🥱 | WILDCARD | Uncommon | F2 | **Every blank roll counts twice** for anything that counts rolls: the Bookkeeper, the Pressure Cooker, the Streaker… **and Sarge's clock.** (A trap in his room. Intended.) |
 | 51 | **The Martyr** ⚰️ | TABLE | Rare | F2 | **Stops a 7-out by leaving the crew** — the roll becomes a blank, the shooter lives. Their neighbours **permanently fire 25% stronger**. Can't stop Sarge's TIME'S UP (like the other saves). |
-| 52 | **The Scapegoat** 🐐 | TABLE | Uncommon | F2 | **Anything that picks a crew member picks them** (Le Prix's charm lands on them every time). While charmed or blacked out, they're paid **hazard pay: 0.5× max bet** a roll. |
+| 52 | **The Scapegoat** 🐐 | TABLE | Uncommon | F2 | **Anything that picks a crew member picks them** (Le Prix's charm lands on them every time). While charmed or blacked out, they're paid **hazard pay: 0.1× max bet** a roll. *(Sim: 0.5× cleared Le Prix 100%.)* |
 
 ### 5.6 Rare and late: where the game breaks
 
-The combos that can truly break the table hang on **five Epic pieces (from Floor 4)** — Understudy, Alchemist, Collector, Loner, Palindrome — and **two Legendaries (from Floor 6)** — the Ringleader and the Cannibal. New `minFloor` on a crew definition: the draft never offers them earlier. On top of that they're unlock-gated (§10), so a new player meets them only after real play. Floors 1–3 are built from Starters, Uncommons and Rares: chains that **help**, not break. The sim (§13) confirms the early pieces don't break anything on their own and sets the late caps.
+The combos that can truly break the table hang on **five Epic pieces** — Understudy, Alchemist, Collector, Loner, Palindrome — and **two Legendaries** — the Ringleader and the Cannibal. The draft's existing rarity gate (`pubDraft.ts`) already holds Epics until marker 13 (Floor 5) and Legendaries until marker 19 (Floor 7); `minFloor` (Floor 4 / 6) is a safety net under it and gates the Rares / Uncommons to Floor 2. On top of that they're unlock-gated (§10), so a new player meets them only after real play. Floors 1–3 are built from Starters, Uncommons and Rares: chains that **help**, not break. The sim (§13) confirms the early pieces don't break anything on their own and sets the late caps.
 
 ## 6. Combos (the Combo Book entries)
 
@@ -164,12 +168,23 @@ Tier = when its pieces can first be drafted (§5.6). The number of secret entrie
 ## 8. Buy Another Round (the pub re-draw)
 
 - **What:** a button under the pub draft — **BUY ANOTHER ROUND · $X**. Pays $X from the bankroll and re-draws the draft.
-- **Price:** climbs with every round bought **in the same pub visit**, and resets at the next pub. Starting point for the sim: **1× max bet, then ×2 each round** (1× · 2× · 4× · 8× …), on the same base as hire costs (the cleared marker's max bet). Buying rounds costs bankroll you need for the next marker — the brake on over-rolling.
+- **Price (signed off):** **0.5× the max bet, then ×2 each round** (0.5× · 1× · 2×), at most **3 a visit**, resetting at the next pub; on the same base as hire costs (the cleared marker's max bet). Sim: at 1× ×2 buying rounds made every player worse (rounds ate 25–30% of pub spending); at 0.5× ×2 they're about break-even for a good player — a choice, not a trap.
 - **What changes:** the draft's cards are re-drawn under the same rules (Starter-only at a run's first pub; `minFloor`; unlocks). **A guaranteed unlock card stays put** — only the other cards re-draw.
 - **The saved draft stays sacred (KI-080/081):** `GET /runs/:id/pub-draft` still never re-rolls. The re-draw is its own paid `POST /runs/:id/pub-draft/round`, which charges, replaces the saved draft and increments `runs.pub_rounds_bought` (reset with the draft on recruit / skip / dev jump). Validated server-side: price, bankroll.
-- **The opening pub:** allowed (it's $40 and a free hire — a round there is a real choice). Sim confirms it isn't a trap.
+- **The opening pub:** **no rounds.** Sim: a round there spends the $40 you need to clear Floor 1.
 - **Dev runs:** work the same.
 - **The moment:** the bartender slides a fresh round down the bar; the old cards are swept off, new ones dealt in (a glass clink, a pour). The price ticks up on the button. Non-blocking, ~0.8 s.
+
+### 8.1 The synergy card (signed off 2026-10-18)
+
+The sim found the named combos almost never came together: with 2-card drafts after marker 2 and the rarity gate, even a player chasing the Feedback Loop completed it in 0.4% of runs. So **one card in every draft works with your rail**:
+- **Works with** is a shared relation (`crew/synergy.ts` — `worksWith`, `pickSynergyCard`): A works with B if either feeds on the other — the Wingman on anything that adds Hype, the Hype Man / Anchor / Alchemist on anything that adds cash, the Roadie / Understudy / Middle Child / Mimic on anything copyable, the Insomniac on the roll counters, the Cannibal on what it can eat, and so on. Rail-shape and boss-counter crew (Loner, Palindrome, Bodyguard, Scapegoat, Martyr) feed on no one in particular.
+- **The draft:** one card is drawn from the pool's crew who work with someone seated (same rules as every card — rarity gate, `minFloor`, unlocks, Starter-only first pubs); the rest are random. Nobody to work with (an empty rail, the opening pub) → all random. The synergy card is marked on the pub (**WORKS WITH: Holly**), the same hint as §7.
+- **Buy Another Round** re-draws it too.
+
+### 8.2 Dismissal (signed off 2026-10-18)
+
+**Let a crew member go at the pub, for nothing back** — not selling, so the economy is untouched. The Lone Wolf needs it: without it the only way to keep seats empty is never to fill them, and the sim's Lone Wolf finished 2%; with it, 18–20%. Any number, any pub (not mid-marker). Their memory goes with them. (A Loan Shark's debt is always collected at the clear, before the pub, so dismissing them can't dodge it.)
 
 ## 9. The Combo Book (discovery)
 

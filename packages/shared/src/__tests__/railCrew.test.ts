@@ -45,7 +45,7 @@ describe('The Wingman / The Hype Man', () => {
   it('the Wingman pays when the crew to their left adds Hype', () => {
     const r = resolveCascade([crew.hypeTrainHolly, crew.wingman], pointHit(), neverCalledRng);
     expect(ids(r)).toEqual([crew.hypeTrainHolly.id, crew.wingman.id]);
-    expect(r.finalContext.additives).toBe(0.3 * BASE);
+    expect(r.finalContext.additives).toBe(0.4 * BASE);
     expect(r.events[1]!.causeSlot).toBe(0);
   });
 
@@ -57,15 +57,15 @@ describe('The Wingman / The Hype Man', () => {
 
   it('the Hype Man adds Hype when the crew to their left adds cash', () => {
     const r = resolveCascade([crew.shark, crew.hypeMan], pointHit({ hype: 1 }), neverCalledRng);
-    expect(r.finalContext.hype).toBeCloseTo(1.2);
+    expect(r.finalContext.hype).toBeCloseTo(1.35);
     expect(r.events[1]!.causeSlot).toBe(0);
   });
 
   it('the Feedback Loop: Holly → Wingman → Hype Man → Wingman, every link caused by the last', () => {
     const r = resolveCascade([crew.hypeTrainHolly, crew.wingman, crew.hypeMan, crew.wingman], pointHit({ hype: 1 }), neverCalledRng);
     expect(r.events.map((e) => e.causeSlot)).toEqual([undefined, 0, 1, 2]);
-    expect(r.finalContext.additives).toBe(2 * 0.3 * BASE);
-    expect(r.finalContext.hype).toBeCloseTo(1 + 0.25 + 0.2);
+    expect(r.finalContext.additives).toBe(2 * 0.4 * BASE);
+    expect(r.finalContext.hype).toBeCloseTo(1 + 0.25 + 0.35);
   });
 });
 
@@ -161,7 +161,7 @@ describe('The Alchemist', () => {
   it('turns the crew cash before them into a multiplier', () => {
     const r = resolveCascade([crew.shark, crew.alchemist], pointHit(), neverCalledRng);
     expect(r.finalContext.additives).toBe(0);
-    expect(r.finalContext.multipliers).toEqual([1.065]);   // 6,500 / 10,000 × 0.1
+    expect(r.finalContext.multipliers).toEqual([1.325]);   // 6,500 / 10,000 × 0.5
   });
 
   it('does nothing without crew cash before them', () => {
@@ -309,13 +309,17 @@ describe('The Union Rep', () => {
 });
 
 describe('The Anchor', () => {
-  it('rightmost, every other slot fired, no empties → doubles the crew cash', () => {
+  it('rightmost: +50% of the crew cash for each other crew member who fired', () => {
     const r = resolveCascade([crew.shark, crew.hypeTrainHolly, crew.anchor], pointHit({ unlockedSlots: 3 }), neverCalledRng);
     expect(r.finalContext.additives).toBe(2 * 6500);
   });
-  it('not when a slot is empty or someone sat still', () => {
-    expect(resolveCascade([crew.shark, null, crew.anchor], pointHit({ unlockedSlots: 3 }), neverCalledRng).finalContext.additives).toBe(6500);
-    expect(resolveCascade([crew.shark, crew.regular, crew.anchor], pointHit({ unlockedSlots: 3 }), neverCalledRng).finalContext.additives).toBe(6500);
+  it('an empty seat or a crew member who sat still just counts one fire fewer', () => {
+    // One other fire: +0.5 × 6,500 = 3,250 → 3,300 (to the dollar).
+    expect(resolveCascade([crew.shark, null, crew.anchor], pointHit({ unlockedSlots: 3 }), neverCalledRng).finalContext.additives).toBe(6500 + 3300);
+    expect(resolveCascade([crew.shark, crew.regular, crew.anchor], pointHit({ unlockedSlots: 3 }), neverCalledRng).finalContext.additives).toBe(6500 + 3300);
+  });
+  it('only from the rightmost seat', () => {
+    expect(resolveCascade([crew.shark, crew.anchor, crew.regular], pointHit({ unlockedSlots: 3 }), neverCalledRng).finalContext.additives).toBe(6500);
   });
 });
 
@@ -409,7 +413,7 @@ describe('The Scapegoat', () => {
       disableCrewHooks, { rule: 'DISABLE_CREW' } as BossRuleParams, { bossPointHits: 0, markerIndex: 8 },
     );
     expect(charmed.events[0]).toMatchObject({ crewId: crew.scapegoat.id, signal: 'HAZARD_PAY', benched: true });
-    expect(charmed.finalContext.additives).toBe(5000 + 6500);
+    expect(charmed.finalContext.additives).toBe(1000 + 6500);   // hazard pay 0.1× max bet
 
     const dark = resolveCascade([crew.scapegoat, crew.shark], pointHit(), neverCalledRng, undefined, undefined, undefined,
       { benchedSlots: new Set([0, 1]) });
@@ -501,7 +505,7 @@ describe('rail crew tuning', () => {
     }
     expect(RAIL_CREW_TUNING).toEqual(DEFAULT_RAIL_CREW_TUNING);
     const r = resolveCascade([crew.hypeTrainHolly, crew.wingman], pointHit(), neverCalledRng);
-    expect(r.finalContext.additives).toBe(0.3 * BASE);
+    expect(r.finalContext.additives).toBe(0.4 * BASE);
   });
 
   it('the defaults are frozen (the app can never change them by accident)', () => {
@@ -510,14 +514,13 @@ describe('rail crew tuning', () => {
 
   it('the Alchemist, wins only: no conversion on a roll that pays nothing', () => {
     try {
-      RAIL_CREW_TUNING.alchemist.winsOnly = true;
       const set = makeCtx({ rollResult: 'POINT_SET', activePoint: null, dice: [4, 2], diceTotal: 6, markerTargetCents: TARGET });
       // The Loan Shark lends on the come-out; nothing wins — the cash stays cash.
       const r = resolveCascade([crew.loanShark, crew.alchemist], set, neverCalledRng);
       expect(r.finalContext.additives).toBe(15_000);
       expect(r.finalContext.multipliers).toEqual([]);
       const win = resolveCascade([crew.shark, crew.alchemist], pointHit(), neverCalledRng);
-      expect(win.finalContext.multipliers).toEqual([1.065]);
+      expect(win.finalContext.multipliers).toEqual([1.325]);
     } finally {
       resetRailCrewTuning();
     }
@@ -525,7 +528,6 @@ describe('rail crew tuning', () => {
 
   it("the Anchor, per fire: +share × the roll's crew cash for each other crew member who fired", () => {
     try {
-      Object.assign(RAIL_CREW_TUNING.anchor, { mode: 'each', perFire: 0.5 });
       // Shark (6,500) and Holly fired; the Regular sat still: 2 fires × 0.5 × 6,500.
       const r = resolveCascade([crew.shark, crew.hypeTrainHolly, crew.regular, crew.anchor], pointHit({ unlockedSlots: 4 }), neverCalledRng);
       expect(r.finalContext.additives).toBe(6500 + 6500);
@@ -544,6 +546,55 @@ describe('rail crew tuning', () => {
       RAIL_CREW_TUNING.collector.capHundredths = 1;
       const r = resolveCascade([crew.hypeTrainHolly, crew.shark, crew.collector], pointHit(), neverCalledRng);
       expect(r.updatedCrewSlots[2]!.memory).toEqual({ hundredths: 1 });
+    } finally {
+      resetRailCrewTuning();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Works with — the synergy card and the pub hint
+// ---------------------------------------------------------------------------
+
+import { worksWith, worksWithSeated, pickSynergyCard } from '../crew/synergy.js';
+
+describe('works with', () => {
+  it('is symmetric and reads each rail crew member\'s food', () => {
+    expect(worksWith(crew.wingman.id, crew.hypeTrainHolly.id)).toBe(true);
+    expect(worksWith(crew.hypeTrainHolly.id, crew.wingman.id)).toBe(true);
+    expect(worksWith(crew.wingman.id, crew.shark.id)).toBe(false);
+    expect(worksWith(crew.hypeMan.id, crew.shark.id)).toBe(true);
+    expect(worksWith(crew.insomniac.id, crew.bookkeeper.id)).toBe(true);
+    expect(worksWith(crew.roadie.id, crew.lefty.id)).toBe(false);          // never a DICE crew member
+    expect(worksWith(crew.cannibal.id, crew.shark.id)).toBe(true);
+    expect(worksWith(crew.cannibal.id, crew.lefty.id)).toBe(false);        // inedible
+    expect(worksWith(crew.shark.id, crew.whale.id)).toBe(false);           // two classic crew: no rule links them
+    expect(worksWith(crew.loner.id, crew.shark.id)).toBe(false);           // rail-shape: no partner
+  });
+
+  it('the hint lists the seated crew a card works with', () => {
+    expect(worksWithSeated(crew.wingman.id, [crew.hypeTrainHolly.id, null, crew.shark.id, crew.lookout.id]))
+      .toEqual([crew.hypeTrainHolly.id, crew.lookout.id]);
+  });
+
+  it('the synergy card comes from the pool and fits the rail — or there is none', () => {
+    const pool = [crew.shark.id, crew.wingman.id, crew.whale.id];
+    expect(pickSynergyCard(pool, [crew.hypeTrainHolly.id], () => 0)).toBe(crew.wingman.id);
+    expect(pickSynergyCard([crew.shark.id, crew.whale.id], [crew.hypeTrainHolly.id], () => 0)).toBeNull();
+    expect(pickSynergyCard(pool, [null, null], () => 0)).toBeNull();
+  });
+});
+
+describe('the Ringleader knobs (late-buff sim)', () => {
+  it('forcedScale makes forced fires land harder; alsoNaturals forces on a Natural', () => {
+    try {
+      RAIL_CREW_TUNING.ringleader.forcedScale = 2;
+      const r = resolveCascade([crew.regular, crew.ringleader], pointHit({ dice: [4, 2] }), neverCalledRng);
+      expect(r.finalContext.additives).toBe(2 * 0.4 * BASE);
+      RAIL_CREW_TUNING.ringleader.alsoNaturals = true;
+      const nat = makeCtx({ rollResult: 'NATURAL', activePoint: null, dice: [4, 3], diceTotal: 7, basePassLinePayout: 1000, markerTargetCents: TARGET });
+      const n = resolveCascade([crew.shark, crew.ringleader], nat, neverCalledRng);
+      expect(n.events[0]).toMatchObject({ crewId: crew.shark.id, forced: true });
     } finally {
       resetRailCrewTuning();
     }

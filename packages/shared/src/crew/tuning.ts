@@ -15,8 +15,7 @@ export interface RailCrewTuning {
   hypeMan:     { hype: number };
   middleChild: { share: number };
   fence:       { ceiling: number; cashPerHype: number };
-  /** `winsOnly`: convert only on a winning roll (a multiplier on a roll that pays nothing destroys the cash). */
-  alchemist:   { multPerMaxBet: number; winsOnly: boolean };
+  alchemist:   { multPerMaxBet: number };
   arsonist:    { burnShare: number };
   loanShark:   { loanMult: number; interest: number };
   /** `capHundredths`: the most the Collector can store (null = no cap). */
@@ -28,23 +27,30 @@ export interface RailCrewTuning {
   /** `cap`: the biggest Loner multiplier (null = no cap). */
   loner:       { perEmpty: number; cap: number | null };
   unionRep:    { hypePerMember: number };
+  /** `perFire`: + this × the roll's crew cash for every other crew member who fired. */
+  anchor:      { perFire: number };
   /**
-   * `mode`: 'all' — if every other slot fired (no empties), +`bonus` × the roll's crew cash;
-   * 'each' — +`perFire` × the roll's crew cash for every other crew member who fired.
+   * `forcedScale`: how strongly a forced fire lands (1 = as the crew member's own);
+   * `alsoNaturals`: the Ringleader forces on a Natural too, not just a Point Hit.
    */
-  anchor:      { mode: 'all' | 'each'; bonus: number; perFire: number };
+  ringleader:  { forcedScale: number; alsoNaturals: boolean };
   palindrome:  { mult: number };
   martyr:      { boostPct: number };
   scapegoat:   { hazardPayMult: number };
 }
 
-/** The shipped numbers (FB-043 starting values until the Phase 3 sign-off). */
+/**
+ * The shipped numbers — signed off after the Phase 3 sim (2026-10-18,
+ * docs/design/fb-043-sim-results.md): Wingman 0.3 → 0.4, Hype Man 0.2 → 0.35,
+ * the Alchemist ×0.1 → ×0.5 (and wins only), the Anchor per fire (+0.5×),
+ * Scapegoat hazard pay 0.5 → 0.1.
+ */
 export const DEFAULT_RAIL_CREW_TUNING: Readonly<RailCrewTuning> = Object.freeze({
-  wingman:     { cashMult: 0.3 },
-  hypeMan:     { hype: 0.2 },
+  wingman:     { cashMult: 0.4 },
+  hypeMan:     { hype: 0.35 },
   middleChild: { share: 0.5 },
   fence:       { ceiling: 2.0, cashPerHype: 2.0 },
-  alchemist:   { multPerMaxBet: 0.1, winsOnly: false },
+  alchemist:   { multPerMaxBet: 0.5 },
   arsonist:    { burnShare: 0.5 },
   loanShark:   { loanMult: 1.5, interest: 1.5 },
   collector:   { perFireHundredths: 1, capHundredths: null },
@@ -53,10 +59,11 @@ export const DEFAULT_RAIL_CREW_TUNING: Readonly<RailCrewTuning> = Object.freeze(
   cannibal:    { mealScale: 1.5 },
   loner:       { perEmpty: 1.5, cap: null },
   unionRep:    { hypePerMember: 0.05 },
-  anchor:      { mode: 'all' as 'all' | 'each', bonus: 1, perFire: 0.25 },
+  anchor:      { perFire: 0.5 },
+  ringleader:  { forcedScale: 1, alsoNaturals: false },
   palindrome:  { mult: 2 },
   martyr:      { boostPct: 25 },
-  scapegoat:   { hazardPayMult: 0.5 },
+  scapegoat:   { hazardPayMult: 0.1 },
 });
 
 /** The live tuning the crew read. Sim-only overrides — the app never writes it. */

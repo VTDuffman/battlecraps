@@ -45,7 +45,7 @@ import {
   BOSS_RULE_HOOKS, GAUNTLET, getCrewCashBaseCents, OPENING_BANKROLL_CENTS, getCrewHireCost,
   allCrewTemplates, getCrewTemplate, isDraftableOnFloor, charmCandidates, guardedSlots,
   blankTicksForSlots, applySlotEffects, collectLoanSharkDebts, feedCannibal, isEdible,
-  RAIL_CREW_TUNING, resetRailCrewTuning, memList, OLD_PRO_ID,
+  RAIL_CREW_TUNING, resetRailCrewTuning, memList, OLD_PRO_ID, pickSynergyCard,
 } from '../../packages/shared/dist/index.js';
 
 const MODE = process.argv[2] ?? 'headline';
@@ -418,21 +418,27 @@ const POLICY_DEFS = {
 };
 
 // Tuning presets: 'design' = the crew files' starting values; 'proposed' = the Phase 3 changes.
-const TUNING_PRESETS = {
-  design: {},
-  proposed: {
-    wingman:   { cashMult: 0.4 },
-    hypeMan:   { hype: 0.35 },
-    alchemist: { winsOnly: true, multPerMaxBet: 0.5 },
-    anchor:    { mode: 'each', perFire: 0.5 },
-    scapegoat: { hazardPayMult: 0.1 },
-  },
+// 'shipped' = the signed-off defaults (2026-10-18). The late buffs go on top of it.
+const LATE_BUFFS = {
+  collector:  { collector: { perFireHundredths: 2 } },
+  cannibal:   { cannibal: { mealScale: 2.0 } },
+  ringleader: { ringleader: { forcedScale: 1.5, alsoNaturals: true } },
+  loner:      { loner: { perEmpty: 2.0 } },
+  palindrome: { palindrome: { mult: 3 } },
+  streaker:   { streaker: { perRoll: 0.2 } },
 };
-const PRESET = process.env.SIM_TUNING ?? 'proposed';
+const TUNING_PRESETS = {
+  shipped: {},
+  ...Object.fromEntries(Object.entries(LATE_BUFFS).map(([k, v]) => [`late-${k}`, v])),
+  'late-all': Object.assign({}, ...Object.values(LATE_BUFFS)),
+};
+const PRESET = process.env.SIM_TUNING ?? 'shipped';
 function applyPreset(name) { resetRailCrewTuning(); for (const [k, v] of Object.entries(TUNING_PRESETS[name])) Object.assign(RAIL_CREW_TUNING[k], v); }
 
-// Buy Another Round settings (the sim's defaults are the design's starting point).
-const ROUNDS = { base: 1.0, growth: 2.0, maxPerPub: 3, atOpening: true };
+// Buy Another Round — signed off: 0.5× max bet, ×2 per round, not at the opening pub, ≤ 3 a visit.
+const ROUNDS = { base: 0.5, growth: 2.0, maxPerPub: 3, atOpening: false };
+// Pub features signed off 2026-10-18: one synergy card per draft; free dismissal.
+const PUB = { synergyCard: process.env.SIM_SYNERGY !== '0', dismissal: process.env.SIM_DISMISS !== '0' };
 
 function poolFor(policy, m, st, unlock) {
   const cleared = m - 1, starterOnly = m <= 1, nextFloor = floorOf(m);
@@ -455,7 +461,7 @@ function roundPrice(m, k) {
 
 // Planned player: which (card, seat) advances the plan; else the best solo filler.
 function planSpec(policy, st) {
-  if (policy.plan === 'lonewolf' && policy.dismiss && !st.crew.some((x) => x && x.id === 45)) {
+  if (policy.plan === 'lonewolf' && (policy.dismiss || PUB.dismissal) && !st.crew.some((x) => x && x.id === 45)) {
     return Array.from({ length: st.slots }, (_, i) => (i === 1 ? 45 : free));
   }
   return PLANS[policy.plan][st.slots];
@@ -502,7 +508,12 @@ function smartChoice(policy, offer, st, m, eye) {
     if (policy.only === 'cash' && !CASH_IDS.includes(card.id)) continue;
     if (policy.only === 'hype' && !HYPE_IDS.includes(card.id)) continue;
     for (let p = 0; p < st.slots; p++) {
-      const crew = st.crew.map((x, i) => (i === p ? fresh(card.id) : x));
+      let crew = st.crew.map((x, i) => (i === p ? fresh(card.id) : x));
+      // Look one pub ahead for the Cannibal: value it as if it had eaten the crew member to its right.
+      if (card.id === 44) {
+        const fed = feedCannibal(toStored(crew), p, st.slots);
+        if (fed.ok) crew = fromStored(fed.slots);
+      }
       const gain = val(crew) - now;
       if (!best || gain > best.score) best = { card, slot: p, score: gain, piece: gain > 0.05 };
     }
@@ -514,8 +525,22 @@ function smartChoice(policy, offer, st, m, eye) {
   return best;
 }
 
+function smartDismiss(st, m) {
+  // Free dismissal: drop a crew member when the rail is better without them.
+  const tape = makeDiceTape(EVAL_ROLLS);
+  const now = railValue(st.crew, st.slots, m, tape);
+  let best = null;
+  for (let i = 0; i < st.slots; i++) {
+    if (!st.crew[i]) continue;
+    const v = railValue(st.crew.map((x, k) => (k === i ? null : x)), st.slots, m, tape) - now;
+    if (v > 0.03 && (!best || v > best.v)) best = { i, v };
+  }
+  if (best) { st.crew = st.crew.map((x, k) => (k === best.i ? null : x)); st.stats.dismissals++; }
+}
+
 function pub(policy, m, st, unlock) {
   const S = st.stats;
+  if (PUB.dismissal && policy.kind === 'smart' && m > 0) smartDismiss(st, m);
   const pool = poolFor(policy, m, st, unlock);
   if (pool.length === 0) return;
   const size = m === 0 ? 3 : (m - 1 <= 2 ? 3 : 2);
@@ -524,7 +549,13 @@ function pub(policy, m, st, unlock) {
   let eye = null;
   if (policy.kind === 'smart') { const tape = makeDiceTape(EVAL_ROLLS); eye = { tape, now: railValue(st.crew, st.slots, m, tape) }; }
   for (;;) {
-    const offer = shuffle(pool).slice(0, size);
+    let offer;
+    const synId = PUB.synergyCard ? pickSynergyCard(pool.map((t) => t.id), st.crew.map((x) => (x ? x.id : null)), randBelow) : null;
+    if (synId !== null) {
+      const syn = pool.find((t) => t.id === synId);
+      offer = [syn, ...shuffle(pool.filter((t) => t.id !== synId)).slice(0, size - 1)];
+      S.synergyCards++;
+    } else offer = shuffle(pool).slice(0, size);
     for (const c of offer) S.offers[c.id] = (S.offers[c.id] ?? 0) + 1;
     let choice = null;
     if (policy.kind === 'lineup') {
@@ -565,7 +596,7 @@ function pub(policy, m, st, unlock) {
     }
     break;
   }
-  if (policy.dismiss && st.crew.some((x) => x && x.id === 45)) {
+  if ((policy.dismiss || (PUB.dismissal && policy.plan === 'lonewolf')) && st.crew.some((x) => x && x.id === 45)) {
     // Keep the Loner and the single best crew member; dismiss the rest (no money back).
     const solo = soloValues();
     const others = st.crew.map((x, i) => [x, i]).filter(([x]) => x && x.id !== 45).sort((a, b) => solo[b[0].id] - solo[a[0].id]);
@@ -587,7 +618,7 @@ function pub(policy, m, st, unlock) {
 function newStats() {
   return { fires: 0, combo: {}, comboFirst: {}, roundsBought: 0, roundCents: 0, hires: 0, hireCents: 0, pubs: 0, meals: 0,
     loanCollections: 0, loanDefaults: 0, loanPaidCents: 0, martyrSaves: 0, graduations: [], clockOuts: 0, insomniacClockOuts: 0,
-    maxHype: 1, maxMult: 1, maxRollOverTarget: 0, maxRollFires: 0, maxSameAbility: 0, maxRollBucket: [0, 0, 0], offers: {}, picks: {}, maxCollector: 1, dismissals: 0 };
+    maxHype: 1, maxMult: 1, maxRollOverTarget: 0, maxRollFires: 0, maxSameAbility: 0, maxRollBucket: [0, 0, 0], offers: {}, picks: {}, maxCollector: 1, dismissals: 0, synergyCards: 0 };
 }
 function runGauntlet(policy, { from = 0, to = LAST, unlock = policy.pool === 'classic' ? 'classic' : 'all', startBankroll, startCrew } = {}) {
   const st = {
@@ -649,6 +680,11 @@ function summarise(name, runs, from = 0, to = LAST) {
     dismissals: sum((r) => r.stats.dismissals) / n,
     martyr: sum((r) => r.stats.martyrSaves) / n, grads: sum((r) => r.stats.graduations.length) / n, meals: sum((r) => r.stats.meals) / n,
     comboRuns, comboFirst, topDeaths,
+    comboFinish: Object.fromEntries(COMBOS.map((c) => {
+      const hitRuns = runs.filter((r) => r.stats.combo[c]);
+      return [c, { n: hitRuns.length, fin: hitRuns.length ? hitRuns.filter((r) => r.finished).length / hitRuns.length : null }];
+    })),
+    synergyPerPub: sum((r) => r.stats.synergyCards) / Math.max(1, sum((r) => r.stats.pubs)),
   };
 }
 
@@ -1097,10 +1133,56 @@ function modeConfirm() {
   }
 }
 
+function modeLate() {
+  const nSmart = Number(process.env.SIM_N_LATE_SMART ?? 600);
+  console.log(`\n## Late buffs — each on top of the shipped numbers (synergy card ${PUB.synergyCard ? 'on' : 'off'}, dismissal ${PUB.dismissal ? 'on' : 'off'}; rounds 0.5× ×2)`);
+  console.log(`Smart players n = ${nSmart}; chasers n = ${N}. "Finish | pulled it off" = the finish rate of runs where the combo's signature fired (n in brackets).\n`);
+  const chasers = ['circus', 'glutton', 'lonewolf', 'mirrorhall', 'palindrome', 'longshift'];
+  const KEY = { circus: 'circus', glutton: 'glutton', lonewolf: 'lonewolf', mirrorhall: 'mirrorhall', palindrome: null, longshift: 'longshift' };
+  console.log('| Preset | classic-greedy | full-greedy | Δ | full-greedy p95 late roll | ' + chasers.map((c) => `${c} finish (finish | pulled it off)`).join(' | ') + ' |');
+  console.log('|---|---|---|---|---|' + chasers.map(() => '---').join('|') + '|');
+  let baseClassic = null;
+  for (const preset of ['shipped', ...Object.keys(LATE_BUFFS).map((k) => `late-${k}`), 'late-all']) {
+    applyPreset(preset);
+    if (baseClassic === null) baseClassic = runPolicy('classic-greedy', { n: nSmart });
+    const fg = runPolicy('full-greedy', { n: nSmart });
+    const cells = chasers.map((c) => {
+      const r = runPolicy(c);
+      const k = KEY[c];
+      const cf = k ? r.comboFinish[k] : null;
+      return `${pct(r.fin)}${cf && cf.n ? ` (${pct(cf.fin)} | n ${cf.n})` : ''}`;
+    });
+    console.log(`| ${preset} | ${pct(baseClassic.fin)} | ${pct(fg.fin)} | ${((fg.fin - baseClassic.fin) * 100).toFixed(1)} | ${fmt(fg.p95RollB[2])} | ${cells.join(' | ')} |`);
+    if (preset === 'shipped' || preset === 'late-all') {
+      console.log(`\n<details><summary>${preset}: the smart player's combos, pick rates of the late pieces</summary>\n`);
+      console.log('Combos fired (share of runs · finish when fired): ' + COMBOS.map((c) => `${c} ${pct(fg.comboRuns[c])}${fg.comboFinish[c].n ? ` · ${pct(fg.comboFinish[c].fin)}` : ''}`).join(' · '));
+      console.log('\nPick rates: ' + [41, 44, 49, 45, 48, 43, 34, 33, 31, 32, 46, 47, 40].map((id) => `${NAME[id]} ${pct((fg.picks[id] ?? 0) / Math.max(1, fg.offers[id] ?? 0))} (of ${fg.offers[id] ?? 0})`).join(' · '));
+      console.log(`\nSynergy cards per pub: ${fmt(fg.synergyPerPub)} · dismissals per run: ${fmt(fg.dismissals)}\n</details>\n`);
+    }
+  }
+  applyPreset(PRESET);
+}
+
+function modeFeatures() {
+  // The two pub features on / off, shipped numbers: how much each moves discovery and finish.
+  const nSmart = Number(process.env.SIM_N_LATE_SMART ?? 600);
+  console.log(`\n## The pub features — synergy card and dismissal, on / off (shipped numbers; smart n = ${nSmart}, chasers n = ${N})`);
+  console.log('| Synergy card | Dismissal | classic-greedy | full-greedy | Δ | full-greedy: any combo fired | feedback chaser: Feedback fired | graduate: Graduate fired | lonewolf finish |');
+  console.log('|---|---|---|---|---|---|---|---|---|');
+  for (const [syn, dis] of [[false, false], [true, false], [false, true], [true, true]]) {
+    Object.assign(PUB, { synergyCard: syn, dismissal: dis });
+    const a = runPolicy('classic-greedy', { n: nSmart }), b = runPolicy('full-greedy', { n: nSmart });
+    const fb = runPolicy('feedback'), gr = runPolicy('graduate'), lw = runPolicy('lonewolf');
+    const anyCombo = COMBOS.reduce((m, c) => Math.max(m, b.comboRuns[c]), 0);
+    console.log(`| ${syn ? 'on' : 'off'} | ${dis ? 'on' : 'off'} | ${pct(a.fin)} | ${pct(b.fin)} | ${((b.fin - a.fin) * 100).toFixed(1)} | ${pct(anyCombo)} (top) | ${pct(fb.comboRuns.feedback)} | ${pct(gr.comboRuns.graduate)} | ${pct(lw.fin)} |`);
+  }
+  Object.assign(PUB, { synergyCard: process.env.SIM_SYNERGY !== '0', dismissal: process.env.SIM_DISMISS !== '0' });
+}
+
 // ── Main ─────────────────────────────────────────────────────────────────────
 applyPreset(PRESET);
 console.log(`# FB-043 crew synergy sim — mode ${MODE}, tuning ${PRESET}, N = ${N} (smart players ${N_SMART}), seed ${process.env.SIM_SEED ?? 43}`);
-console.log('Tuning:', JSON.stringify(TUNING_PRESETS[PRESET]));
+console.log('Tuning (on top of the shipped numbers):', JSON.stringify(TUNING_PRESETS[PRESET]), '· pub:', JSON.stringify(PUB), '· rounds:', JSON.stringify(ROUNDS));
 console.log(`Engine: shared dist, 52 crew. Draft: 3 cards through marker 2 then 2; Starter-only pubs 0–1; rarity gate by marker cleared (Rare ≥6, Epic ≥12, Legendary ≥18); minFloor. Pass line at max, no odds / hardways.`);
 const t0 = Date.now();
 if (MODE === 'solo' || MODE === 'all') modeSolo();
@@ -1114,4 +1196,6 @@ if (MODE === 'loner' || MODE === 'all') modeLoner();
 if (MODE === 'circus' || MODE === 'all') modeCircus();
 if (MODE === 'edges' || MODE === 'all') modeEdges();
 if (MODE === 'confirm') modeConfirm();
+if (MODE === 'late') modeLate();
+if (MODE === 'features') modeFeatures();
 console.log(`\n_${((Date.now() - t0) / 1000).toFixed(0)} s_`);

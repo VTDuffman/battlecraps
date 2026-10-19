@@ -73,10 +73,14 @@
 - **Results:** `docs/design/fb-043-sim-results.md` — the proposed tuning (Wingman 0.4, Hype Man 0.35, the Alchemist wins-only ×0.5, the Anchor per-fire +0.5, Scapegoat hazard pay 0.1, rounds at 0.5× ×2 and not at the opening pub) and five decisions: combo findability, breaking late combos, dismissal for the Lone Wolf, `minFloor` vs the rarity gate, and the existing roster's weak stars.
 ---
 
-🛑 **Gate:** Mike signs off the numbers and caps.
+--- Sign-off (2026-10-18): the proposed tuning is now the shipped default (`DEFAULT_RAIL_CREW_TUNING`: Wingman 0.4, Hype Man 0.35, Alchemist ×0.5, Anchor +0.5 per fire, Scapegoat 0.1); the Alchemist wins-only and Anchor per-fire rules permanent (switches removed); the Ringleader got sim knobs (forcedScale / alsoNaturals, defaults off). **Added: the synergy card and dismissal** (design §8.1–8.2; shared `crew/synergy.ts` — `worksWith`, `worksWithSeated`, `pickSynergyCard`). Simmed both and the late buffs (`features.md`, `late.md`; results addendum): features on → all-52 smart 26.5% vs 20.7%; the late buffs barely move anything except the Loner ×2 (+2–3 pts) — availability, not power, limits late combos. Shared tests 592; golden master and seeded economy sim identical; API integration 187. ---
+
+🛑 **Gate:** Mike signs off the numbers and caps. ✅ (2026-10-18)
 
 ## Phase 4: Buy Another Round + the first wave in the draft
-1. `POST /runs/:id/pub-draft/round` (charges, re-draws the non-guaranteed cards, saves the draft) + `runs.pub_rounds_bought` (reset with the draft). `GET /runs/:id/pub-draft` still never re-rolls.
+1. `POST /runs/:id/pub-draft/round` (charges 0.5× max bet ×2 per round, ≤ 3 a visit, none at the opening pub; re-draws the non-guaranteed cards, saves the draft) + `runs.pub_rounds_bought` (reset with the draft). `GET /runs/:id/pub-draft` still never re-rolls.
+1b. **The synergy card** in every draft (`pickSynergyCard` over the gated pool; the rest random; none when nobody's seated) — marked WORKS WITH on the card. Rounds re-draw it too.
+1c. **Dismissal:** `POST /runs/:id/crew/dismiss` (TRANSITION only, any number; no money back; memory goes) + a DISMISS control on the pub's rail.
 2. The pub button + price + the fresh-round moment.
 3. Seed + `CrewPortrait` tooltips for IDs 31–40; they enter the draft (the three Starters too).
 

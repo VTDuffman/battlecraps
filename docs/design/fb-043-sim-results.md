@@ -117,3 +117,45 @@ At the designed price, rounds make every player **worse**: they eat 25–30% of 
 | Everything else | as designed (Loan Shark 1.5 / 1.5, Union Rep 0.05, Collector 0.01 no cap, Loner ×1.5 no cap, Fence 2.0 / 2.0, …) |
 
 On sign-off, Phase 4 makes these the shipped defaults (`DEFAULT_RAIL_CREW_TUNING`, with the Alchemist / Anchor rules made permanent) and updates the design doc and copy.
+
+---
+
+## Addendum (2026-10-18) — signed off; the synergy card, dismissal and the late buffs
+
+**Signed off:** the proposed tuning above is now the shipped default (`DEFAULT_RAIL_CREW_TUNING`). The Alchemist (wins only) and the Anchor (per fire) fixes are permanent. Rounds are 0.5× ×2, not at the opening pub. Added: **the synergy card** (design §8.1) and **dismissal** (design §8.2). Raw output: `scripts/sim/baselines/fb-043/features.md`, `late.md`.
+
+### The pub features (shipped numbers; smart players n = 600, chasers n = 1,500)
+
+| Synergy card | Dismissal | Classic smart | All-52 smart | Δ | Graduate chaser pulls it off | Feedback chaser pulls it off | Lone Wolf finish |
+|---|---|---|---|---|---|---|---|
+| off | off | 18.2% | 23.2% | +5.0 | 14% | 0.7% | 1.9% |
+| on | off | 14.3% | 23.8% | +9.5 | 24% | 1.7% | 1.4% |
+| off | on | 16.7% | 20.0% | +3.3 | 14% | 0.7% | 16.0% |
+| **on** | **on** | **20.7%** | **26.5%** | **+5.8** | **24%** | **1.7%** | **16.1%** |
+
+(The classic column moves ±3 between rows at n = 600 — noise.)
+- **The synergy card** raises combo discovery: the Graduate 14% → 24%, the Feedback Loop ×2.4. But discovery stays rare for the late combos, because their pieces are rarely offered at all.
+- **Dismissal** makes the Lone Wolf a strategy: 2% → 16%. Smart players barely use it otherwise (0.04 dismissals a run).
+
+### The late buffs (on top of the shipped numbers, both features on)
+
+| Preset | All-52 smart | Δ vs classic (20.7%) | p95 late best roll ÷ target | What it changes |
+|---|---|---|---|---|
+| shipped | 26.5% | +5.8 | 1.10 | — |
+| Collector +0.02 / fire | 25.7% | +5.0 | 1.94 | pick rate 5% → 13% (bigger rolls, same finish) |
+| Cannibal meals ×2 | 26.3% | +5.7 | 1.10 | still never picked (0–0.7%) |
+| Ringleader: forced ×1.5, also on Naturals | 26.0% | +5.3 | 1.49 | still ~1% picked |
+| **Loner ×2 per empty** | **28.8%** | **+8.2** | 1.39 | the Lone Wolf, when it comes together, finishes 72% (n 50) |
+| Palindrome ×3 | 26.0% | +5.3 | 1.11 | — |
+| Streaker +0.2 / roll | 25.3% | +4.7 | 1.21 | — |
+| all of them | 26.0% | +5.3 | 1.78 | — |
+
+**Reading it:**
+- **Power isn't the bottleneck for the late combos — availability is.** The Legendaries are offered about 150 times in 600 runs, cost 9× the max bet, and the late chasers almost never complete their combo (the Circus chaser: never). Making those pieces stronger moves nothing.
+- **The one buff that bites is the Loner at ×2** (with dismissal). It's the only late piece you can build around from one card.
+- **Recommendation:** take the **Loner ×2** (+2–3 points, a real "break it" moment for a committed player). Leave the others as shipped.
+- **If you want late breakers to actually appear,** the lever is availability, not numbers:
+  - bias the synergy card toward Epic / Legendary rail crew from Floor 5;
+  - or open the Legendary gate earlier (marker 18 → 15 — that also affects the classic Legendaries);
+  - or make the Cannibal / Ringleader cheaper than 9×.
+  Each is a quick sim if you want it.

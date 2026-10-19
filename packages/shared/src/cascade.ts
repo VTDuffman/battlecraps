@@ -35,6 +35,7 @@ import {
   scaleGains,
 } from './crew/rail.js';
 import { RINGLEADER_ID, UNCOPYABLE_IDS, UNFORCED_IDS } from './crew/ids.js';
+import { RAIL_CREW_TUNING } from './crew/tuning.js';
 
 // ---------------------------------------------------------------------------
 // CASCADE EVENT — Emitted over WebSocket for each crew trigger
@@ -432,9 +433,10 @@ export function resolveCascade(
     } else {
       const rail = railFor(i);
       // ── The Ringleader forces a forcible crew member who wouldn't fire ──
+      const ring = RAIL_CREW_TUNING.ringleader;
       forced =
         ringleaderOn &&
-        ctx.rollResult === 'POINT_HIT' &&
+        (ctx.rollResult === 'POINT_HIT' || (ring.alsoNaturals && ctx.rollResult === 'NATURAL')) &&
         member.trigger !== undefined && member.apply !== undefined &&
         member.abilityCategory !== 'DICE' &&
         !UNFORCED_IDS.has(member.id) &&
@@ -443,6 +445,9 @@ export function resolveCascade(
       result = forced && member.apply !== undefined
         ? member.apply(ctx, rollDice, rail)
         : runCrew(member, ctx, rollDice, rail);
+      if (forced && ring.forcedScale !== 1 && result.context !== prevCtx) {
+        result = { ...result, context: scaleGains(prevCtx, result.context, ring.forcedScale, false) };
+      }
       // ── A permanent boost (the Martyr's neighbours) ──────────────────────
       const boost = memNum(member.memory, 'boost');
       if (boost !== 0 && result.context !== prevCtx) {

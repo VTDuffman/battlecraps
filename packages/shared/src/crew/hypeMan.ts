@@ -3,7 +3,7 @@
 // packages/shared/src/crew/hypeMan.ts
 //
 // Category:  HYPE · Starter · Floor 1+
-// Ability:   When the crew member to their LEFT adds cash this roll, +0.2 Hype.
+// Ability:   When the crew member to their LEFT adds cash this roll, +0.35 Hype.
 //            "{left}'s paying! MAKE NOISE!"
 // Cooldown:  none
 //

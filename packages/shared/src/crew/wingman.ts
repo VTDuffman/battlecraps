@@ -4,7 +4,7 @@
 //
 // Category:  PAYOUT · Starter · Floor 1+
 // Ability:   When the crew member to their LEFT adds Hype this roll, add
-//            floor-scaled cash (0.3× max bet). "Got you, {left}!"
+//            floor-scaled cash (0.4× max bet). "Got you, {left}!"
 // Cooldown:  none
 //
 // The Wingman reads the rail, not the dice: put them right of a Hype crew

@@ -105,6 +105,7 @@ export type { StoredSlotLike } from './crew/rail.js';
 export * from './crew/ids.js';
 export { getCrewTemplate, allCrewTemplates, isDraftableOnFloor } from './crew/registry.js';
 export { RAIL_CREW_TUNING, DEFAULT_RAIL_CREW_TUNING, resetRailCrewTuning } from './crew/tuning.js';
+export { worksWith, worksWithSeated, pickSynergyCard, HYPE_GAINER_IDS, CASH_GAINER_IDS, COUNTER_IDS } from './crew/synergy.js';
 export type { RailCrewTuning } from './crew/tuning.js';
 
 // Floor progression, narrative config, and transition framework

@@ -159,3 +159,40 @@ On sign-off, Phase 4 makes these the shipped defaults (`DEFAULT_RAIL_CREW_TUNING
   - or open the Legendary gate earlier (marker 18 → 15 — that also affects the classic Legendaries);
   - or make the Cannibal / Ringleader cheaper than 9×.
   Each is a quick sim if you want it.
+
+---
+
+## Addendum II (2026-10-19) — the late-game breakers
+
+**Question:** can availability (and power) make late combos actually *break* a run? Raw output: `scripts/sim/baselines/fb-043/breakers.md`, `breakers-recommended.md`.
+
+**Setup:** synergy card and dismissal on; smart players n = 800, chasers n = 1,500.
+- **A — late synergy card:** from Floor 5 the synergy card prefers Epic / Legendary rail crew.
+- **B — earlier gates:** Epics after marker 9 (was 12), Legendaries after 15 (was 18). This moves the classic Legendaries too.
+- **C — cheaper late rail crew:** Epic rail crew at 5× the max bet (was 7×), Legendary at 6× (was 9×).
+- **"Lift"** is survivorship-corrected: the finish rate of runs where a late combo fired, minus the finish rate of *all* runs that reached the same marker.
+
+| Levers | Classic smart | All-52 smart | Late combo fired | Lift when it fired | p95 late best roll ÷ target | Late pick rates (Ringleader · Cannibal · Collector · Loner · Understudy) |
+|---|---|---|---|---|---|---|
+| shipped | 21.6% | **27.9%** | 1.1% | −2 (n 9) | 1.20 | 1.0 · 0.8 · 5.3 · 1.2 · 2.9% |
+| A | 21.6% | 23.1% | 0.9% | −4 | 0.93 | 0.6 · 0.2 · 3.3 · 0.0 · 2.4% |
+| B | 18.3% | 24.8% | 0.4% | +18 (n 4) | 0.88 | 0.3 · 0.0 · 3.4 · 1.1 · 2.5% |
+| C | 21.6% | 26.0% | 0.6% | −4 | 1.04 | 5.6 · 1.1 · 12.2 · 0.0 · 8.9% |
+| A + B + C | 18.3% | 22.9% | 2.1% | −8 (n 20) | 1.25 | 5.2 · 0.8 · 11.3 · 3.0 · 7.4% |
+| A + B + C + Loner ×2 | 18.3% | 23.4% | 2.8% | −7 (n 34) | 1.85 | 4.2 · 0.6 · 11.1 · 7.0 · 7.8% |
+| A + B + C + every late buff | 18.3% | 25.3% | 5.5% | +6 (n 60) | **6.08** | 13.0 · 1.3 · 22.4 · 5.4 · 15.9% |
+| C + every late buff | 21.6% | 23.8% | 1.4% | −5 (n 19) | 1.98 | 17.2 · 3.0 · 24.7 · 5.2 · 9.5% |
+
+**Findings:**
+- **Nothing breaks a run.** Even with every lever and every buff, a late combo comes together in about 5% of a strong player's runs. Those runs finish only about 6 points better than other runs that got as deep.
+- **The finish rate never rises above shipped.** Several levers cost 3–5 points: they make the late pieces more attractive, the player takes them, and they aren't better than the crew they replace.
+- **What the buffs do buy is spectacle.** With everything on, the biggest late rolls reach **6×** the marker's target (from 1.2×), and the late pieces get picked 3–13× more often — at no gain in survival.
+- **Why:** a run dies by losing shooters at a boss. Combos only add money, and a huge roll just clears a marker sooner. In this game, money can't "break" a run.
+
+**Recommendation:** ship as is (the Phase 3 sign-off). Don't take A, B, C or the late buffs.
+- If you want late combos that *break* the run, they have to touch **survival** — shooters, saves, boss rules — not payouts. For example:
+  - the Ringleader also forcing saves;
+  - the Cannibal able to eat a save crew member;
+  - a late Legendary that bends a boss rule.
+  That's a design change, worth its own brainstorm.
+- If you want the late game to *feel* broken (the Balatro numbers), the late buffs deliver huge rolls at a small, measurable cost to win rate. That's a taste call — and the cost would want re-checking at 1,500+ runs.

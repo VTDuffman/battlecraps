@@ -45,7 +45,7 @@ import {
   BOSS_RULE_HOOKS, GAUNTLET, getCrewCashBaseCents, OPENING_BANKROLL_CENTS, getCrewHireCost,
   allCrewTemplates, getCrewTemplate, isDraftableOnFloor, charmCandidates, guardedSlots,
   blankTicksForSlots, applySlotEffects, collectLoanSharkDebts, feedCannibal, isEdible,
-  RAIL_CREW_TUNING, resetRailCrewTuning, memList, OLD_PRO_ID, pickSynergyCard,
+  RAIL_CREW_TUNING, resetRailCrewTuning, memList, OLD_PRO_ID, pickSynergyCard, worksWithSeated,
 } from '../../packages/shared/dist/index.js';
 
 const MODE = process.argv[2] ?? 'headline';
@@ -87,7 +87,10 @@ if (TEMPLATES.length !== 52) throw new Error('expected 52 crew');
 const NAME = Object.fromEntries(TEMPLATES.map((c) => [c.id, c.name.replace(/^The /, '').replace(/"/g, '')]));
 const fresh = (id, memory) => ({ ...T(id), cooldownState: 0, ...(memory ? { memory } : {}) });
 const RARITY_TIER = { Starter: 0, Common: 1, Uncommon: 2, Rare: 3, Epic: 4, Legendary: 5 };
-const maxRarityTier = (cleared) => (cleared <= 5 ? 2 : cleared <= 11 ? 3 : cleared <= 17 ? 4 : 5);   // pubDraft.ts
+// The draft's rarity gate (pubDraft.ts): Uncommon ≤ 5, Rare ≤ 11, Epic ≤ 17, Legendary after.
+// AVAIL moves it and the late rail crew's cost for the late-breaker study (defaults = shipped).
+const AVAIL = { epicAfter: 12, legendaryAfter: 18, railEpicMult: null, railLegendaryMult: null, synergyLate: false };
+const maxRarityTier = (cleared) => (cleared <= 5 ? 2 : cleared < AVAIL.epicAfter ? 3 : cleared < AVAIL.legendaryAfter ? 4 : 5);
 const MANUAL = new Set([3]);            // the Mechanic needs a player's freeze — never drafted by the bots
 const HARDWAY_ONLY = new Set([4, 7]);   // no hardway bets in the sim → no value
 
@@ -453,7 +456,11 @@ function poolFor(policy, m, st, unlock) {
   });
 }
 
-function hireCost(m, t) { return m === 0 ? 0 : getCrewHireCost(t.rarity, targetOf(m - 1)); }
+function hireCost(m, t) {
+  if (m === 0) return 0;
+  const lateMult = t.id > 30 ? (t.rarity === 'Epic' ? AVAIL.railEpicMult : t.rarity === 'Legendary' ? AVAIL.railLegendaryMult : null) : null;
+  return lateMult === null ? getCrewHireCost(t.rarity, targetOf(m - 1)) : lateMult * Math.floor(targetOf(m - 1) * 0.10);
+}
 function roundPrice(m, k) {
   const base = Math.floor(targetOf(Math.max(0, m - 1)) * 0.10);
   return Math.max(100, Math.round(ROUNDS.base * base * ROUNDS.growth ** k / 100) * 100);
@@ -550,7 +557,15 @@ function pub(policy, m, st, unlock) {
   if (policy.kind === 'smart') { const tape = makeDiceTape(EVAL_ROLLS); eye = { tape, now: railValue(st.crew, st.slots, m, tape) }; }
   for (;;) {
     let offer;
-    const synId = PUB.synergyCard ? pickSynergyCard(pool.map((t) => t.id), st.crew.map((x) => (x ? x.id : null)), randBelow) : null;
+    const seatedIds = st.crew.map((x) => (x ? x.id : null));
+    let synId = null;
+    if (PUB.synergyCard) {
+      if (AVAIL.synergyLate && floorOf(m) >= 5) {
+        const late = pool.filter((t) => t.id > 30 && (t.rarity === 'Epic' || t.rarity === 'Legendary') && worksWithSeated(t.id, seatedIds).length > 0);
+        if (late.length > 0) synId = late[randBelow(late.length)].id;
+      }
+      if (synId === null) synId = pickSynergyCard(pool.map((t) => t.id), seatedIds, randBelow);
+    }
     if (synId !== null) {
       const syn = pool.find((t) => t.id === synId);
       offer = [syn, ...shuffle(pool.filter((t) => t.id !== synId)).slice(0, size - 1)];
@@ -685,6 +700,20 @@ function summarise(name, runs, from = 0, to = LAST) {
       return [c, { n: hitRuns.length, fin: hitRuns.length ? hitRuns.filter((r) => r.finished).length / hitRuns.length : null }];
     })),
     synergyPerPub: sum((r) => r.stats.synergyCards) / Math.max(1, sum((r) => r.stats.pubs)),
+    comboLift: (() => {
+      // P(finish | reached marker k), from every run in the row.
+      const finishGivenReached = Array.from({ length: LAST + 1 }, (_, k) => {
+        const reached = runs.filter((r) => r.markers.length > k - (r.markers[0]?.m ?? 0) && r.markers.some((x) => x.m === k));
+        return reached.length ? reached.filter((r) => r.finished).length / reached.length : null;
+      });
+      return Object.fromEntries(COMBOS.map((c) => {
+        const hits = runs.filter((r) => r.stats.comboFirst[c] !== undefined);
+        if (hits.length === 0) return [c, null];
+        const actual = hits.filter((r) => r.finished).length / hits.length;
+        const expected = hits.reduce((acc, r) => acc + (finishGivenReached[r.stats.comboFirst[c]] ?? 0), 0) / hits.length;
+        return [c, { n: hits.length, actual, expected, lift: actual - expected }];
+      }));
+    })(),
   };
 }
 
@@ -1179,6 +1208,50 @@ function modeFeatures() {
   Object.assign(PUB, { synergyCard: process.env.SIM_SYNERGY !== '0', dismissal: process.env.SIM_DISMISS !== '0' });
 }
 
+// The late-game breakers: availability levers (and power) — do late combos come together, and do they break?
+const LATE_COMBOS = ['circus', 'glutton', 'lonewolf', 'mirrorhall', 'burn', 'bank', 'graduate', 'fullhouse', 'feedback'];
+function modeBreakers() {
+  const nSmart = Number(process.env.SIM_N_LATE_SMART ?? 600);
+  const SETS = [
+    ['shipped', {}, 'shipped'],
+    ['A · late synergy card (Epic / Legendary rail crew from Floor 5)', { synergyLate: true }, 'shipped'],
+    ['B · earlier gates (Epic after 9, Legendary after 15)', { epicAfter: 9, legendaryAfter: 15 }, 'shipped'],
+    ['C · cheaper late rail crew (Epic 5×, Legendary 6×)', { railEpicMult: 5, railLegendaryMult: 6 }, 'shipped'],
+    ['A + B + C', { synergyLate: true, epicAfter: 9, legendaryAfter: 15, railEpicMult: 5, railLegendaryMult: 6 }, 'shipped'],
+    ['A + B + C + Loner ×2', { synergyLate: true, epicAfter: 9, legendaryAfter: 15, railEpicMult: 5, railLegendaryMult: 6 }, 'late-loner'],
+    ['A + B + C + every late buff', { synergyLate: true, epicAfter: 9, legendaryAfter: 15, railEpicMult: 5, railLegendaryMult: 6 }, 'late-all'],
+    ['C + every late buff (recommended)', { railEpicMult: 5, railLegendaryMult: 6 }, 'late-all'],
+  ].filter(([label]) => !process.env.SIM_BREAKERS_ONLY || process.env.SIM_BREAKERS_ONLY.split('|').some((k) => label.startsWith(k)));
+  console.log(`\n## Late-game breakers — availability (and power); synergy card + dismissal on; smart n = ${nSmart}, chasers n = ${N}`);
+  console.log('"Late combos" = Circus, Glutton, Lone Wolf, Mirror Hall. **Lift** = finish rate of runs where the combo fired minus the finish rate of all runs that reached the same marker (removes the "you had to get deep to fire it" bias).\n');
+  console.log('| Levers | classic smart | all-52 smart | Δ | smart: a late combo fired | smart: lift when a late combo fired | smart p95 late roll ÷ target | late pick rates (Ringleader · Cannibal · Collector · Loner · Understudy) | circus chaser | glutton chaser | mirrorhall chaser | lonewolf chaser |');
+  console.log('|---|---|---|---|---|---|---|---|---|---|---|---|');
+  const saved = { ...AVAIL };
+  const details = [];
+  for (const [label, avail, preset] of SETS) {
+    Object.assign(AVAIL, saved, avail);
+    applyPreset(preset);
+    const a = runPolicy('classic-greedy', { n: nSmart }), b = runPolicy('full-greedy', { n: nSmart });
+    const lateFired = (r) => ['circus', 'glutton', 'lonewolf', 'mirrorhall'].some((c) => r.comboRuns[c] > 0) ? Math.max(...['circus', 'glutton', 'lonewolf', 'mirrorhall'].map((c) => r.comboRuns[c])) : 0;
+    const lifts = ['circus', 'glutton', 'lonewolf', 'mirrorhall'].map((c) => b.comboLift[c]).filter(Boolean);
+    const liftN = lifts.reduce((x, l) => x + l.n, 0);
+    const lift = liftN ? lifts.reduce((x, l) => x + l.lift * l.n, 0) / liftN : null;
+    const pr = (id) => pct((b.picks[id] ?? 0) / Math.max(1, b.offers[id] ?? 0));
+    const ch = Object.fromEntries(['circus', 'glutton', 'mirrorhall', 'lonewolf'].map((c) => [c, runPolicy(c)]));
+    const chCell = (c, key) => { const r = ch[c]; const l = r.comboLift[key]; return `${pct(r.fin)}${l ? ` (fired ${pct(r.comboRuns[key])}, lift ${l.lift >= 0 ? '+' : ''}${(100 * l.lift).toFixed(0)})` : ''}`; };
+    console.log(`| ${label} | ${pct(a.fin)} | ${pct(b.fin)} | ${((b.fin - a.fin) * 100).toFixed(1)} | ${pct(lateFired(b))} (top) | ${lift === null ? '—' : `${lift >= 0 ? '+' : ''}${(100 * lift).toFixed(0)} pts (n ${liftN})`} | ${fmt(b.p95RollB[2])} | ${[49, 44, 41, 45, 34].map(pr).join(' · ')} | ${chCell('circus', 'circus')} | ${chCell('glutton', 'glutton')} | ${chCell('mirrorhall', 'mirrorhall')} | ${chCell('lonewolf', 'lonewolf')} |`);
+    details.push([label, b]);
+  }
+  console.log('\n### Every combo the smart player fired — share of runs · lift (actual − expected finish)');
+  console.log('| Levers | ' + LATE_COMBOS.join(' | ') + ' |');
+  console.log('|---|' + LATE_COMBOS.map(() => '---').join('|') + '|');
+  for (const [label, b] of details) {
+    console.log(`| ${label} | ` + LATE_COMBOS.map((c) => { const l = b.comboLift[c]; return l ? `${pct(b.comboRuns[c])} · ${l.lift >= 0 ? '+' : ''}${(100 * l.lift).toFixed(0)}` : '·'; }).join(' | ') + ' |');
+  }
+  Object.assign(AVAIL, saved);
+  applyPreset(PRESET);
+}
+
 // ── Main ─────────────────────────────────────────────────────────────────────
 applyPreset(PRESET);
 console.log(`# FB-043 crew synergy sim — mode ${MODE}, tuning ${PRESET}, N = ${N} (smart players ${N_SMART}), seed ${process.env.SIM_SEED ?? 43}`);
@@ -1197,5 +1270,6 @@ if (MODE === 'circus' || MODE === 'all') modeCircus();
 if (MODE === 'edges' || MODE === 'all') modeEdges();
 if (MODE === 'confirm') modeConfirm();
 if (MODE === 'late') modeLate();
+if (MODE === 'breakers') modeBreakers();
 if (MODE === 'features') modeFeatures();
 console.log(`\n_${((Date.now() - t0) / 1000).toFixed(0)} s_`);

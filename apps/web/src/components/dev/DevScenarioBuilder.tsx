@@ -359,7 +359,7 @@ const DevScenarioBuilder: React.FC<DevScenarioBuilderProps> = ({ onClose, onCrea
             ))}
             <label className="flex items-center gap-2 text-sm text-white/70">
               <input type="checkbox" checked={form.ignoreUnlocks} onChange={(e) => set('ignoreUnlocks', e.target.checked)} />
-              Ignore unlocks (all 30 crew)
+              Ignore unlocks (all {roster?.length ?? 0} crew)
             </label>
           </Section>
 

@@ -79,7 +79,7 @@
 
 ## Phase 4: Buy Another Round + the first wave in the draft
 1. `POST /runs/:id/pub-draft/round` (charges 0.5× max bet ×2 per round, ≤ 3 a visit, none at the opening pub; re-draws the non-guaranteed cards, saves the draft) + `runs.pub_rounds_bought` (reset with the draft). `GET /runs/:id/pub-draft` still never re-rolls.
-1b. **The synergy card** in every draft (`pickSynergyCard` over the gated pool; the rest random; none when nobody's seated) — marked WORKS WITH on the card. Rounds re-draw it too.
+1b. **The synergy card** in every draft (`pickSynergyCard` over the gated pool; the rest random; none when nobody's seated) — marked ★ SYNERGY on the card (no partner names — see Phase 7). Rounds re-draw it too.
 1c. **Dismissal:** `POST /runs/:id/crew/dismiss` (TRANSITION only, any number; no money back; memory goes) + a DISMISS control on the pub's rail.
 2. The pub button + price + the fresh-round moment.
 3. Seed + `CrewPortrait` tooltips for IDs 31–40; they enter the draft (the three Starters too).
@@ -98,7 +98,7 @@
   - **The unlock conditions arrive in Phase 8**, so until then the non-Starters (33–40) are only draftable for an account that has them unlocked (Dev Panel → account unlocks).
 - **Client:**
   - store `pubRounds` / `pubRoundSeq` / `buyRound()`;
-  - `PubScreen`: a gold ★ SYNERGY frame, WORKS WITH: names on every card, the 🍺 BUY ANOTHER ROUND · $X (n LEFT) button (BAR'S CLOSED when out; hidden at the opening pub), the fresh-round moment (cards dealt in one after another, "🍺 ANOTHER ROUND!", the `playRoundPour` pour + clink).
+  - `PubScreen`: a gold ★ SYNERGY frame (WORKS WITH names were built, then hidden on 2026-10-21 — discovery is the fun; they return in Phase 7 for found pairings), the 🍺 BUY ANOTHER ROUND · $X (n LEFT) button (BAR'S CLOSED when out; hidden at the opening pub), the fresh-round moment (cards dealt in one after another, "🍺 ANOTHER ROUND!", the `playRoundPour` pour + clink).
 - **Dev presets (+5 → 42):** Feedback core; pub — synergy card + rounds (transition entry); Loan Shark; Fence + Arsonist; Understudy · Shark · Middle Child · Roadie.
 - **Tests:** API integration 187 → 197 (`pubPhase4.test.ts`: the synergy card + hint, no partner → no synergy card, the round price ladder and the closed bar, a round re-draws and refresh keeps it, hiring from a re-drawn draft, no rounds at the opening pub, the min-bet guard, needs the draft first, firing a Loan Shark collects / leaves quietly); the test app now registers the crew routes. Shared 606.
 - **Proof:** golden master byte-identical, seeded economy sim byte-identical, typecheck + build clean.
@@ -110,7 +110,7 @@
 1. Links: a spark from the causing portrait to the next; retrigger echoes; copies show the copied face.
 2. Link sounds (rising per link); chain pacing.
 3. Memory counters on portraits.
-4. Pub "works with: Holly (slot 2)" hints.
+4. ~~Pub "works with" hints~~ → moved to Phase 7 (names only once discovered).
 5. Chain bark pacing (first + last link; combo name instead once discovered).
 
 🛑 **Gate:** Feedback Loop / Bank presets — the chain reads at full speed and on a phone.
@@ -126,6 +126,7 @@
 1. Signatures checked in the post-cascade tally; `users.discovered_combos`; `combos:discovered` socket; dev runs don't discover.
 2. COMBO DISCOVERED on the table; known combos flash their name.
 3. The third group in How to Play → Crew & Bosses (riddles, secrets, discovered details, "n / 14").
+4. **Tease, then reveal, at the pub** (decided 2026-10-21): the ★ SYNERGY frame stays as the tease with no names; a card names its partners ("WORKS WITH: HOLLY", and which side to seat them) only for **pairings the player has seen fire on their own rail** — record seen pairings alongside `discovered_combos` (`users.seen_pairings` or equivalent; dev runs don't record). The server keeps sending `worksWith`; the pub filters it to seen pairings. Pairs the reveal with the Combo Book: finding it is the reward, the name is the reminder.
 
 🛑 **Gate:** discover each combo from its preset; the book on desktop + phone.
 

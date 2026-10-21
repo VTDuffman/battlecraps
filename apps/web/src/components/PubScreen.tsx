@@ -100,11 +100,9 @@ interface CrewCardProps {
   isSelected: boolean;
   canAfford:  boolean;
   onClick:    () => void;
-  /** FB-043: names of the seated crew this card works with. */
-  worksWithNames: string[];
 }
 
-const CrewCard: React.FC<CrewCardProps> = ({ crew, isSelected, canAfford, onClick, worksWithNames }) => {
+const CrewCard: React.FC<CrewCardProps> = ({ crew, isSelected, canAfford, onClick }) => {
   const cat     = CATEGORY_STYLES[crew.abilityCategory] ?? CATEGORY_STYLES['WILDCARD']!;
   const portrait = CATEGORY_PORTRAIT_BG[crew.abilityCategory] ?? 'bg-stone-700/40 border-stone-600/50';
   const rarity  = RARITY_STYLES[crew.rarity] ?? RARITY_STYLES['Common']!;
@@ -171,13 +169,8 @@ const CrewCard: React.FC<CrewCardProps> = ({ crew, isSelected, canAfford, onClic
       <div className="font-mono text-r-10 text-amber-300/60 leading-tight flex-1">
         {crew.briefDescription ?? '???'}
       </div>
-
-      {/* FB-043: WORKS WITH — the seated crew this one plays off */}
-      {worksWithNames.length > 0 && (
-        <div className={['font-pixel text-r-8 leading-snug', crew.isSynergy ? 'text-yellow-300' : 'text-amber-300/70'].join(' ')}>
-          WORKS WITH: {worksWithNames.join(' · ').toUpperCase()}
-        </div>
-      )}
+      {/* FB-043: no WORKS WITH names yet — working out the partner is the fun.
+          Phase 7 shows them only for pairings the player has seen fire. */}
 
       {/* Cost */}
       <div
@@ -593,7 +586,6 @@ export const PubScreen: React.FC = () => {
                     isSelected={selectedCrew?.id === crew.id}
                     canAfford={bankroll >= crew.hireCostCents}
                     onClick={() => handleCrewClick(crew)}
-                    worksWithNames={crew.worksWith.map((id) => crewNameMap[id] ?? `#${id}`).map((n) => n.replace(/^The /, ''))}
                   />
                 </div>
               </motion.div>

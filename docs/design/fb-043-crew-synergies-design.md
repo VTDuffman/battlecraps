@@ -179,7 +179,7 @@ Tier = when its pieces can first be drafted (§5.6). The number of secret entrie
 
 The sim found the named combos almost never came together: with 2-card drafts after marker 2 and the rarity gate, even a player chasing the Feedback Loop completed it in 0.4% of runs. So **one card in every draft works with your rail**:
 - **Works with** is a shared relation (`crew/synergy.ts` — `worksWith`, `pickSynergyCard`): A works with B if either feeds on the other — the Wingman on anything that adds Hype, the Hype Man / Anchor / Alchemist on anything that adds cash, the Roadie / Understudy / Middle Child / Mimic on anything copyable, the Insomniac on the roll counters, the Cannibal on what it can eat, and so on. Rail-shape and boss-counter crew (Loner, Palindrome, Bodyguard, Scapegoat, Martyr) feed on no one in particular.
-- **The draft:** one card is drawn from the pool's crew who work with someone seated (same rules as every card — rarity gate, `minFloor`, unlocks, Starter-only first pubs); the rest are random. Nobody to work with (an empty rail, the opening pub) → all random. The synergy card is marked on the pub (**WORKS WITH: Holly**), the same hint as §7.
+- **The draft:** one card is drawn from the pool's crew who work with someone seated (same rules as every card — rarity gate, `minFloor`, unlocks, Starter-only first pubs); the rest are random. Nobody to work with (an empty rail, the opening pub) → all random. The synergy card is marked on the pub with a ★ SYNERGY frame — **a tease, no partner names** (decided 2026-10-21: working out who it plays off and where to seat them is the fun, and naming every pair would empty the Combo Book). A card names its partners (**WORKS WITH: Holly**) only for pairings the player has already seen fire (Phase 7).
 - **Buy Another Round** re-draws it too.
 
 ### 8.2 Dismissal (signed off 2026-10-18 — already in the game)
@@ -313,7 +313,7 @@ The new crew are built in the shared engine **before** they appear anywhere a pl
 2. **Engine:** retriggers / forced fires / copy caps, crew memory, post-cascade tally, pub hooks, `minFloor`; the 22 crew in shared (not seeded or drafted).
 3. **Sim:** rail strategies + Buy Another Round in the economy sim; tune; decide the Loner / Ringleader caps and the round price on evidence. **Gate: you sign off the numbers.**
 4. **Buy Another Round** (endpoint, column, the pub button and moment) + the first wave in the draft (Neighbours + Converters, 31–40), seed + tooltips.
-5. **The chain on the rail:** sparks, echoes, link sounds, memory counters, pub "works with: Holly (slot 2)" hints, chain bark pacing.
+5. **The chain on the rail:** sparks, echoes, link sounds, memory counters, chain bark pacing. (Pub "works with" names moved to Phase 7 — shown only for discovered pairings.)
 6. **Second wave + the wacky ones:** Scaling, Rail shape, Rule-breakers (41–52), the Cannibal's pub feed, boss interplay.
 7. **The Combo Book:** signatures, `users.discovered_combos`, `combos:discovered`, COMBO DISCOVERED on the table, the third group in Crew & Bosses.
 8. **Unlocks + signature entrances + barks** for all 22.

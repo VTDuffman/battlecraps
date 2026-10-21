@@ -24,6 +24,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { getCrewCashBaseCents, RAIL_CREW_TUNING } from '@battlecraps/shared';
 import { useGameStore } from '../store/useGameStore.js';
 import { playCharmDaze } from '../hooks/useCrowdAudio.js';
+import { memoryBadge, boostBadge } from '../lib/crewMemoryBadge.js';
 
 interface CrewPortraitProps {
   slotIndex:      number;
@@ -39,6 +40,12 @@ interface CrewPortraitProps {
    *  (swell, two beats, sink back); onAnimationEnd fires when it finishes. */
   charmHeld?:     boolean;
   onAnimationEnd: () => void;
+  /** FB-043: this fire's flash length (deeper chain links run quicker). */
+  flashMs?:       number;
+  /** FB-043: a copy — the faces of the crew whose ability this fire ran. */
+  copiedCrewIds?: number[];
+  /** FB-043: what this crew member remembers (shown as a badge). */
+  memory?:        Readonly<Record<string, number | readonly number[]>>;
   /** Called after the 1-second hold-to-fire completes. Undefined = no fire button shown. */
   onFire?:        () => void;
   /** Called when the player commits a die-value lock (1–6). Only shown for The Mechanic. */
@@ -270,6 +277,9 @@ export const CrewPortrait: React.FC<CrewPortraitProps> = ({
   barkCrewId,
   charmHeld = false,
   onAnimationEnd,
+  flashMs,
+  copiedCrewIds,
+  memory,
   onFire,
   onSetFreeze,
   freezeState,
@@ -368,6 +378,11 @@ export const CrewPortrait: React.FC<CrewPortraitProps> = ({
 
   const isEmpty    = crewId === null;
   const onCooldown = cooldownState > 0;
+  // FB-043: the memory counter (debt, a stored burn, a streak…) and a Martyr's boost.
+  const badge      = !isEmpty && crewId !== null ? memoryBadge(crewId, memory) : null;
+  const boost      = !isEmpty ? boostBadge(memory) : null;
+  // FB-043: while a copy flashes, it wears the face of the crew it copied.
+  const copyFaces  = isTriggering ? (copiedCrewIds ?? []).map((id) => CREW_EMOJI[id] ?? '?') : [];
   /** True while this slot is enchanted by Mme. Le Prix (DISABLE_CREW boss). */
   const isCharmed  = !isEmpty && charmedCrewSlot === slotIndex;
   /** FB-034: the heart is still flying here — hold the ❤️ until it lands. */
@@ -518,7 +533,10 @@ export const CrewPortrait: React.FC<CrewPortraitProps> = ({
             ? 'opacity-50 grayscale'
             : '',
         ].join(' ')}
-        style={{ width: 'clamp(40px,5.3dvh,70.4px)', height: 'clamp(40px,5.3dvh,70.4px)' }}
+        style={{
+          width: 'clamp(40px,5.3dvh,70.4px)', height: 'clamp(40px,5.3dvh,70.4px)',
+          ...(isTriggering && flashMs !== undefined ? { animationDuration: `${flashMs}ms` } : {}),
+        }}
       >
         {isEmpty ? (
           /* Empty slot — just a dashed inner ring */
@@ -537,8 +555,17 @@ export const CrewPortrait: React.FC<CrewPortraitProps> = ({
             >
               {isCharmed && !heartArriving
                 ? <span className="animate-charm-heart-pop">❤️</span>
-                : (crewId !== null ? (CREW_EMOJI[crewId] ?? '?') : '?')}
+                : copyFaces.length > 0
+                  // FB-043: a copy shows the copied face(s) while it flashes
+                  ? <span className={copyFaces.length > 1 ? 'inline-flex text-[0.62em] gap-px' : ''}>{copyFaces.map((f, k) => <span key={k}>{f}</span>)}</span>
+                  : (crewId !== null ? (CREW_EMOJI[crewId] ?? '?') : '?')}
             </span>
+            {/* FB-043: the copier's own face, small, so you know who's wearing it */}
+            {copyFaces.length > 0 && crewId !== null && (
+              <span className="absolute bottom-0 right-0 z-10 leading-none text-[10px] opacity-90" aria-hidden="true">
+                {CREW_EMOJI[crewId] ?? '?'}
+              </span>
+            )}
           </div>
         )}
 
@@ -597,6 +624,38 @@ export const CrewPortrait: React.FC<CrewPortraitProps> = ({
           </button>
         )}
       </div>
+
+      {/* ── FB-043: memory counter (top-right) and a permanent boost (top-left) ── */}
+      <AnimatePresence>
+        {badge && (
+          <motion.span
+            key={`m-${badge.text}`}
+            title={badge.label}
+            aria-label={badge.label}
+            className={`absolute -top-1.5 -right-2 z-30 px-0.5 rounded-sm border font-pixel text-r-7 leading-tight whitespace-nowrap pointer-events-none ${badge.tone}`}
+            initial={{ scale: 1.6, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ opacity: 0, transition: { duration: 0.15 } }}
+            transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+          >
+            {badge.text}
+          </motion.span>
+        )}
+        {boost && (
+          <motion.span
+            key={`b-${boost.text}`}
+            title={boost.label}
+            aria-label={boost.label}
+            className={`absolute -top-1.5 -left-2 z-30 px-0.5 rounded-sm border font-pixel text-r-7 leading-tight whitespace-nowrap pointer-events-none ${boost.tone}`}
+            initial={{ scale: 1.6, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ opacity: 0, transition: { duration: 0.15 } }}
+            transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+          >
+            {boost.text}
+          </motion.span>
+        )}
+      </AnimatePresence>
       </motion.div>
 
       {/* ── Slot index / freeze status label ─────────────────────────────── */}

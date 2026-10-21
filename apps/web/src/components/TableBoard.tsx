@@ -55,6 +55,7 @@ import { CovenantFlash } from './CovenantFlash.js';
 import { TideWater } from './TideWater.js';
 import { DiceZone }      from './DiceZone.js';
 import { CrewPortrait }  from './CrewPortrait.js';
+import { ChainSparks }   from './ChainSparks.js';
 import { RollLog }       from './RollLog.js';
 import { useCrowdAudio }       from '../hooks/useCrowdAudio.js';
 import { useFloorMusic }       from '../hooks/useFloorMusic.js';
@@ -76,6 +77,8 @@ export const TableBoard: React.FC<{ onNewRun?: () => void; onReturnToTitle?: () 
   const activeSlot   = useGameStore(selectActiveSlot);
   const activeBark   = useGameStore(selectActiveBark);
   const dequeueEvent = useGameStore((s) => s.dequeueEvent);
+  // FB-043: the fire now flashing — its chain pacing and a copy's faces.
+  const headEvent    = useGameStore((s) => s.cascadeQueue[0] ?? null);
   const isRolling        = useGameStore((s) => s.isRolling);
   const isAutoCollecting = useGameStore((s) => s.isAutoCollecting);
   const fireCrew         = useGameStore((s) => s.fireCrew);
@@ -441,6 +444,11 @@ export const TableBoard: React.FC<{ onNewRun?: () => void; onReturnToTitle?: () 
                     isTriggering={activeSlot === i}
                     barkSeq={activeSlot === i ? (activeBark?.seq ?? null) : null}
                     barkCrewId={activeSlot === i ? (activeBark?.barkCrewId ?? null) : null}
+                    {...(activeSlot === i && headEvent?.chain !== undefined ? { flashMs: headEvent.chain.flashMs } : {})}
+                    {...(activeSlot === i && headEvent?.chain?.kind === 'copy'
+                      ? { copiedCrewIds: headEvent.chain.from.map((s) => crewSlots[s]?.crewId).filter((id): id is number => id !== undefined) }
+                      : {})}
+                    {...(slot?.memory !== undefined ? { memory: slot.memory } : {})}
                     charmHeld={isCharmHeld}
                     onAnimationEnd={isCharmHeld ? clearCharmingSlot : handleAnimationEnd}
                     onFire={!isRolling && !isAutoCollecting && slot !== null ? () => { void fireCrew(i); } : undefined}
@@ -457,6 +465,8 @@ export const TableBoard: React.FC<{ onNewRun?: () => void; onReturnToTitle?: () 
             </div>
           </SortableContext>
         </DndContext>
+        {/* FB-043: the chain — a spark from the seat that set this fire off */}
+        <ChainSparks />
         {/* FB-039: static over the dark rail */}
         {crewDark && (
           <div className="animate-signal-static pointer-events-none absolute inset-0 flex items-center justify-center rounded" style={{

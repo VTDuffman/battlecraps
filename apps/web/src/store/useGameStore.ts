@@ -36,7 +36,8 @@ import type {
   BossVictoryCinematicId,
 } from '@battlecraps/shared';
 import { validateOddsBet, getMaxBet, getBossMinBet, getBossPayoffCents, isBossMarker, pickBossBark, getFloorByMarkerIndex, GAUNTLET, MARKER_TARGETS } from '@battlecraps/shared';
-import type { ConvergenceState, BossRuleType } from '@battlecraps/shared';
+import type { ConvergenceState, BossRuleType, ChainStep } from '@battlecraps/shared';
+import { describeChain } from '@battlecraps/shared';
 
 /** FB-040: The Architect's room facts on a roll (or the pub exit into his fight). */
 export interface ConvergenceFacts {
@@ -149,6 +150,8 @@ export interface FeedbackContextSnapshot {
 export interface StoredCrewSlot {
   crewId:        number;
   cooldownState: number;
+  /** FB-043: what the crew member remembers (the Loan Shark's debt, the Arsonist's burn…). */
+  memory?:       Readonly<Record<string, number | readonly number[]>>;
 }
 
 export type StoredCrewSlots = [
@@ -226,6 +229,12 @@ export interface QueuedCascadeEvent extends CascadeEvent {
    * re-triggers even if the same crew fires twice in rapid succession.
    */
   seq: number;
+  /**
+   * FB-043: where this fire sits in the roll's chain (the spark, the link note,
+   * whether it barks, how long it flashes). Re-read over the whole roll as each
+   * event arrives, so the last link knows it's the last.
+   */
+  chain?: ChainStep;
 }
 
 // ---------------------------------------------------------------------------
@@ -1658,10 +1667,14 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       // Buffer into pendingCascadeQueue — NOT cascadeQueue.
       // Portrait animations must not start until applyPendingSettlement()
       // reveals the dice result. The flush happens there.
-      set((state) => ({
-        pendingCascadeQueue: [...state.pendingCascadeQueue, queued],
-        _seqCounter:         counter,
-      }));
+      set((state) => {
+        const pending = [...state.pendingCascadeQueue, queued];
+        const chain   = describeChain(pending, { crewAt: (slot) => state.crewSlots[slot]?.crewId ?? null });
+        return {
+          pendingCascadeQueue: pending.map((e, i) => ({ ...e, chain: chain[i] })),
+          _seqCounter:         counter,
+        };
+      });
     });
 
     // ── turn:settled ──────────────────────────────────────────────────────
@@ -3401,6 +3414,8 @@ export const selectActiveSlot = (s: GameState): number =>
 /** The bark text for the currently-animating crew member, or null. */
 export const selectActiveBark = (s: GameState): { seq: number; crewName: string; barkCrewId?: number } | null => {
   const head = s.cascadeQueue[0];
+  // FB-043: in a long chain only the first and last links bark.
+  if (head?.chain?.bark === false) return null;
   return head ? { seq: head.seq, crewName: head.crewName, barkCrewId: head.barkCrewId } : null;
 };
 

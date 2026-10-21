@@ -1487,6 +1487,24 @@ function playRoundPourSting(ctx: AudioContext, dest: AudioNode): void {
   strikeBell(ctx, dest, 3136, t0 + 0.46, 0.018, 0.6);
 }
 
+/**
+ * FB-043: a link in the chain on the rail — a plucked note that climbs the
+ * pentatonic with each link, so a long chain plays a rising run. An echo (the
+ * Roadie) repeats softly; a copy shimmers an octave up; a converter's feed
+ * rings a coin; a forced fire (the Ringleader) lands with a low thump.
+ */
+const CHAIN_LINK_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51, 1567.98];
+function playChainLinkSting(ctx: AudioContext, dest: AudioNode, step: number, kind: string): void {
+  const t0   = ctx.currentTime + 0.01;
+  const freq = CHAIN_LINK_SCALE[Math.min(Math.max(step, 1), CHAIN_LINK_SCALE.length) - 1] ?? 523.25;
+  pluckHarpString(ctx, dest, freq, t0, 0.07);
+  strikeBell(ctx, dest, freq * 2, t0, 0.012, 0.25);
+  if (kind === 'echo')   pluckHarpString(ctx, dest, freq, t0 + 0.11, 0.03);
+  if (kind === 'copy')   strikeBell(ctx, dest, freq * 4, t0 + 0.04, 0.008, 0.3);
+  if (kind === 'feed')   strikeBell(ctx, dest, 2637, t0 + 0.05, 0.014, 0.2);
+  if (kind === 'forced') seaNoise(ctx, dest, t0, 0.08, { type: 'lowpass', from: 400, to: 120 }, 0.12, 0.003);
+}
+
 /** FB-042: the trapped crew member knocks on the glass — two muffled taps. */
 function playGlassKnockSting(ctx: AudioContext, dest: AudioNode): void {
   const t0 = ctx.currentTime + 0.01;
@@ -1664,12 +1682,17 @@ export function playCharmDaze(): void {
   playStandalone(playCharmDazeSting);
 }
 
-/** FB-042: a crew member settles under Le Prix's glass. */
 /** FB-043: Buy Another Round — the pour and the clink. */
 export function playRoundPour(): void {
   playStandalone(playRoundPourSting);
 }
 
+/** FB-043: one link of the chain on the rail (step 1, 2, … climbs the scale). */
+export function playChainLink(step: number, kind: string): void {
+  playStandalone((ctx, dest) => playChainLinkSting(ctx, dest, step, kind));
+}
+
+/** FB-042: a crew member settles under Le Prix's glass. */
 export function playGlassClink(): void {
   playStandalone(playGlassClinkSting);
 }

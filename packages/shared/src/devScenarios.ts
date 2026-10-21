@@ -392,4 +392,25 @@ export const DEV_SCENARIOS: readonly DevScenario[] = [
     crew:          [34, 8, 36, 33],
     ignoreUnlocks: true,
   },
+  // ── FB-043 Phase 5 — the chain on the rail ────────────────────────────────
+  {
+    // The Feedback Loop: roll a 6 (🎲 DEV) — the Lookout's Hype sets off the
+    // Wingman, whose cash sets off the Hype Man, whose Hype sets off the second
+    // Wingman. Three gold sparks, a rising run of notes, CHAIN ×3 / ×4, and only
+    // the first and last links bark.
+    name:          'Rail — The Feedback Loop (Lookout · Wingman · Hype Man · Wingman)',
+    markerIndex:   3,
+    crew:          [16, 31, 32, 31],
+    bankrollCents: 20_000,
+  },
+  {
+    // The Bank: Hype starts at 3.0× — any roll, the Fence cashes everything
+    // above 2.0× (a green spark from the last Hype fire). Holly / the Momentum
+    // keep feeding it; the Arsonist's stored burn shows as a badge after a 7-out.
+    name:          'Rail — The Bank (Holly · Momentum · Fence · Arsonist)',
+    markerIndex:   13,
+    crew:          [11, 19, 37, 39],
+    hype:          3,
+    ignoreUnlocks: true,
+  },
 ];

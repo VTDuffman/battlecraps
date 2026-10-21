@@ -1,7 +1,7 @@
 # Implementation Manifest: FB-043 Crew Synergies — "The Rail Is the Game"
 
 **Design doc:** `docs/design/fb-043-crew-synergies-design.md`
-**Status:** Phases 1–4 done locally (2026-10-19).
+**Status:** Phases 1–5 done locally (2026-10-21).
 
 **Rules:**
 - **Local only:** commit each phase locally; **nothing is pushed until Phase 9 is done and Mike signs off on the whole feature**.
@@ -112,6 +112,20 @@
 3. Memory counters on portraits.
 4. ~~Pub "works with" hints~~ → moved to Phase 7 (names only once discovered).
 5. Chain bark pacing (first + last link; combo name instead once discovered).
+
+--- Implemented locally (2026-10-21):
+- **The chain, read once** — shared `crew/chain.ts` `describeChain(events, { crewAt })`: per fire, where the link came from (`from` seats), its kind (`cause` — reacted to a neighbour · `echo` — the Roadie's re-fire · `copy` — the Understudy / Mimic / Middle Child · `forced` — the Ringleader · `feed` — the Fence fed by the last Hype fire, the Alchemist by every cash fire), its `step` (1 + the step it came from), its chain and size, whether it barks, its `flashMs`. No engine change — it reads the events' `causeSlot` / `copyOfSlot(s)` / `forced`. The classic 30 never link, so they look and time exactly as before.
+- **The client:** the store re-reads the pending cascade with `describeChain` as each `cascade:trigger` arrives (so the last link knows it's last) and puts it on `QueuedCascadeEvent.chain`.
+  - `ChainSparks` (in the rail's box): a spark arcs from the source seat to the firing portrait, coloured by kind (gold cause · violet echo, the source rings twice · cyan dashed copy · green feed · red forced), a burst on arrival, **CHAIN ×N** from the second link (below the portrait — the bark owns the space above). Reduced motion: the trail without the travelling spark.
+  - **Copies wear the copied face** while they flash (the Middle Child both faces), the copier's own small in the corner.
+  - **Link notes** (`playChainLink(step, kind)`): a plucked note climbing the pentatonic per link; echo repeats, copy shimmers, feed rings a coin, forced thumps.
+  - **Pacing:** links flash 600 / 600 / 480 / 400 / 340 ms by step; **barks thin out** — a chain of 3+ barks only on its first and last fire (`selectActiveBark`).
+  - **Memory badges** (`lib/crewMemoryBadge.ts`, from the slot's `memory` — now typed on the client's `StoredCrewSlot`): the Loan Shark's −$owed (with interest), the Arsonist's 🔥×stored, the Collector's ×, the Apprentice's n/15, the Streaker's n🔥, the Cannibal's 🍖n; a Martyr's +n% boost top-left. Pops on change.
+- **Not here:** neighbour names in barks ("Got you, {left}!") are Phase 8; COMBO DISCOVERED / NEW LINK are Phase 7 (they hang off this spark).
+- **Dev presets (+2 → 44):** The Feedback Loop (Lookout · Wingman · Hype Man · Wingman — Starters); The Bank (Holly · Momentum · Fence · Arsonist, Hype 3.0×).
+- **Tests:** shared 606 → 622 (`chain.test.ts` — describeChain over real cascades: the Feedback Loop's steps / one chain / thinned barks / quicker flashes, the classic crew never link, the Roadie's echo, the Understudy's copy-first, the Middle Child's two sparks, the Fence's and Alchemist's feeds, benched and forced fires). API 197.
+- **Proof:** golden master byte-identical, seeded economy sim byte-identical, typecheck + build clean.
+---
 
 🛑 **Gate:** Feedback Loop / Bank presets — the chain reads at full speed and on a phone.
 

@@ -127,8 +127,9 @@
 2. COMBO DISCOVERED on the table; known combos flash their name.
 3. The third group in How to Play → Crew & Bosses (riddles, secrets, discovered details, "n / 14").
 4. **Tease, then reveal, at the pub** (decided 2026-10-21): the ★ SYNERGY frame stays as the tease with no names; a card names its partners ("WORKS WITH: HOLLY", and which side to seat them) only for **pairings the player has seen fire on their own rail** — record seen pairings alongside `discovered_combos` (`users.seen_pairings` or equivalent; dev runs don't record). The server keeps sending `worksWith`; the pub filters it to seen pairings. Pairs the reveal with the Combo Book: finding it is the reward, the name is the reminder.
+5. **NEW LINK on the rail** (decided 2026-10-21): the first time a pairing fires for this player, its Phase 5 spark carries a small **NEW LINK** tag and a slightly bigger link note — smaller than COMBO DISCOVERED, never blocks play. It's the moment that pairing is recorded as seen (item 4), so the player knows the pub will name that partner from now on. The server flags new pairings on the roll payload (it owns the seen-pairings record); dev runs never show it.
 
-🛑 **Gate:** discover each combo from its preset; the book on desktop + phone.
+🛑 **Gate:** discover each combo from its preset; a first-time pairing shows NEW LINK once (not again), and the pub then names that partner; the book on desktop + phone.
 
 ## Phase 8: Unlocks, signature entrances, barks
 1. The 19 unlock conditions (`unlocks.ts`, with progress) incl. combo-discovery unlocks.

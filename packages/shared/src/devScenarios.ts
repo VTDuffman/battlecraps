@@ -417,4 +417,153 @@ export const DEV_SCENARIOS: readonly DevScenario[] = [
     hype:          3,
     ignoreUnlocks: true,
   },
+  // ── FB-043 Phase 6 — the second wave (IDs 41–52) ──────────────────────────
+  {
+    // The Collector starts at ×1.40 (badge) and keeps +0.01× for every other
+    // fire — watch the badge tick up roll by roll.
+    name:          'Rail — Collector (×1.40 and growing)',
+    markerIndex:   13,
+    crew:          [24, 25, 41, 19],
+    unlockedSlots: 4,
+    crewMemory:    [null, null, { hundredths: 40 }],
+    ignoreUnlocks: true,
+  },
+  {
+    // The Apprentice has watched the Shark fire 14 times (badge 14/15). Hit the
+    // point (🎲 DEV 3+3): the Shark fires, and the Apprentice graduates — "I'm you now."
+    name:          'Rail — Apprentice (one fire from graduating)',
+    markerIndex:   13,
+    point:         6,
+    crew:          [8, 42],
+    crewMemory:    [null, { of: 8, count: 14 }],
+    ignoreUnlocks: true,
+  },
+  {
+    // The Streaker is 4 busy rolls in (badge 4🔥). The Union Rep fires every
+    // roll (shares Hype with Holly); keep 3+ crew firing or the streak goes cold.
+    name:          'Rail — Streaker (4 busy rolls in)',
+    markerIndex:   13,
+    crew:          [46, 24, 11, 43],
+    unlockedSlots: 4,
+    crewMemory:    [null, null, null, { streak: 4 }],
+    ignoreUnlocks: true,
+  },
+  {
+    // ADVANCE → the pub: FEED THE CANNIBAL · SHARK (tap twice). One meal a visit;
+    // Buy Another Round doesn't give another.
+    name:          'Pub — feed the Cannibal',
+    markerIndex:   16,
+    entry:         'transition',
+    crew:          [44, 8, 11],
+    ignoreUnlocks: true,
+  },
+  {
+    // A Cannibal who has eaten the Shark and Holly (badge 🍖2): on a Point Hit
+    // both meals fire from the Cannibal's seat at ×1.5.
+    name:          'Rail — Cannibal carrying the Shark + Holly',
+    markerIndex:   16,
+    point:         6,
+    crew:          [44],
+    crewMemory:    [{ eaten: [8, 11] }],
+    ignoreUnlocks: true,
+  },
+  {
+    // Three empty seats: the Loner pays ×3.38 on every win.
+    name:          'Rail — Loner + Whale (three empty seats)',
+    markerIndex:   13,
+    crew:          [45, 9],
+    unlockedSlots: 5,
+    ignoreUnlocks: true,
+  },
+  {
+    // Four Hype crew share a type: the Union Rep adds +0.20 Hype every roll.
+    name:          'Rail — Union Rep (four Hype crew)',
+    markerIndex:   3,
+    crew:          [46, 19, 20, 22],
+    unlockedSlots: 4,
+  },
+  {
+    // The Anchor in the last seat: +50% of the roll's crew cash per other fire.
+    name:          'Rail — Anchor (last seat)',
+    markerIndex:   13,
+    crew:          [24, 25, 23, 47],
+    unlockedSlots: 4,
+    ignoreUnlocks: true,
+  },
+  {
+    // Hype · Payout · Palindrome · Payout · Hype — reads the same both ways: ×2 on wins.
+    // Drag any two crew out of order and it stops.
+    name:          'Rail — Palindrome (Hype · Payout · ◆ · Payout · Hype)',
+    markerIndex:   13,
+    crew:          [11, 8, 48, 9, 12],
+    unlockedSlots: 5,
+    ignoreUnlocks: true,
+  },
+  {
+    // Point 6 is up. Hit it with 🎲 DEV 3+3: the Doorman (come-outs only) and the
+    // Even Keel (both dice even) fire anyway — red sparks from the Ringleader.
+    // Seven out instead: the Floor Walker refunds even once it's spent this shooter.
+    name:          'Rail — Ringleader (EVERYBODY UP)',
+    markerIndex:   15,
+    point:         6,
+    crew:          [49, 24, 23, 30, 5],
+    unlockedSlots: 5,
+    ignoreUnlocks: true,
+  },
+  {
+    // Every blank counts twice: the Bookkeeper and the Pressure Cooker tick at
+    // double speed (roll blanks with point 6 up).
+    name:          'Rail — Insomniac + Bookkeeper + Pressure Cooker',
+    markerIndex:   3,
+    point:         6,
+    crew:          [50, 28, 29],
+    ignoreUnlocks: true,
+  },
+  {
+    // Point 6 is up. Seven out (🎲 DEV 3+4): the Martyr leaves to save the shooter —
+    // "Go on without me." — and the Shark and Holly get +25% for good.
+    name:          'Rail — Martyr (seven out to see the save)',
+    markerIndex:   3,
+    point:         6,
+    crew:          [8, 51, 11],
+    ignoreUnlocks: true,
+  },
+  // ── FB-043 Phase 6 — boss interplay ───────────────────────────────────────
+  {
+    // Mme. Le Prix's charm always lands on the Scapegoat; they're paid hazard
+    // pay (0.1× max bet) every roll under the glass. The Shark and Holly run free.
+    name:          'Boss — Le Prix vs the Scapegoat',
+    markerIndex:   8,
+    crew:          [8, 52, 11],
+    ignoreUnlocks: true,
+  },
+  {
+    // The Bodyguard guards both neighbours: the charm can only land on the
+    // Bodyguard themself, every come-out.
+    name:          'Boss — Le Prix vs the Bodyguard',
+    markerIndex:   8,
+    crew:          [8, 35, 11],
+    ignoreUnlocks: true,
+  },
+  {
+    // The Emissary's blackout (4 rolls): the dark rail sits out — except Ace and
+    // Holly, either side of the Bodyguard, who keep firing (a roll late). The
+    // Scapegoat, dark, is paid hazard pay.
+    name:          'Boss — Emissary blackout vs Bodyguard + Scapegoat',
+    markerIndex:   23,
+    crew:          [17, 35, 11, 52],
+    unlockedSlots: 4,
+    signalDarkRolls: 4,
+    ignoreUnlocks: true,
+  },
+  {
+    // Sarge's clock has 4 of 6 rolls used, point 6 up. One blank with the
+    // Insomniac counts twice — TIME'S UP. The trap, on purpose.
+    name:          "Boss — Sarge's clock vs the Insomniac (the trap)",
+    markerIndex:   5,
+    point:         6,
+    bossCounter:   4,
+    crew:          [50, 28],
+    ignoreUnlocks: true,
+  },
 ];

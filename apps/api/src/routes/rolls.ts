@@ -29,6 +29,7 @@ import {
   guardedSlots,
   blankTicksForSlots,
   applySlotEffects,
+  LOAN_SHARK_ID,
   collectLoanSharkDebts,
   settleTurn,
   validateOddsBet,
@@ -78,6 +79,24 @@ import { requireClerkAuth } from '../lib/clerkAuth.js';
 import { isDevClerkId } from '../lib/devAuth.js';
 import { resolveUserByClerkId } from '../lib/resolveUser.js';
 import { submitLeaderboardEntry } from './leaderboard.js';
+
+/**
+ * FB-043: a change to the rail after a roll, for the client's moments — the
+ * Martyr leaving, the Apprentice graduating, a Martyr's neighbours boosted, the
+ * Loan Shark collecting at the clear (or leaving when you can't pay). `crewId`
+ * is who sat in the slot before the change.
+ */
+export interface RailChange {
+  slot:         number;
+  kind:         'left' | 'became' | 'boosted' | 'collected';
+  crewId:       number;
+  /** 'became': who they are now. */
+  toCrewId?:    number;
+  /** 'boosted': the boost added, in percent. */
+  boostPct?:    number;
+  /** 'collected' / a Loan Shark's 'left': what they took. */
+  amountCents?: number;
+}
 
 // ---------------------------------------------------------------------------
 // Marker targets (gauntlet cash goals, in cents)
@@ -256,6 +275,14 @@ interface WsTurnSettledPayload {
   clockExpired?: boolean;
   /** FB-043: The Martyr turned a Seven-Out into a blank by leaving the crew. */
   martyrSaved?: boolean;
+  /** FB-043: what happened to the rail after this roll (omitted when nothing did). */
+  railChanges?: RailChange[];
+  /**
+   * FB-043: the crew as saved after this roll — cooldowns, memory (the Loan
+   * Shark's debt, the Collector's ×…) and rail changes. The client applies it
+   * once the cascade animation finishes.
+   */
+  crewSlots?: StoredCrewSlots;
   /**
    * FB-032: The Foreman's Cut. Present on every roll of a payoff fight.
    * amount = skimmed this roll; total = running Cut (after this roll);
@@ -1180,6 +1207,21 @@ async function rollHandler(
     : null;
   const loanCollected = loanCollection !== null && loanCollection.collections.length > 0;
   const crewSlotsToPersist: StoredCrewSlots = loanCollected ? toStoredCrewSlots(loanCollection.slots) : crewAfterRoll;
+
+  // FB-043: the rail's changes, for the client (who left, who became whom, who collected).
+  const railChanges: RailChange[] = [];
+  for (const e of cascadeResult.slotEffects) {
+    const before = updatedCrewSlots[e.slot];
+    if (before == null) continue;
+    if (e.becomes === null) railChanges.push({ slot: e.slot, kind: 'left', crewId: before.id });
+    else if (e.becomes !== undefined) railChanges.push({ slot: e.slot, kind: 'became', crewId: before.id, toCrewId: e.becomes });
+    if (e.boostPct !== undefined) railChanges.push({ slot: e.slot, kind: 'boosted', crewId: before.id, boostPct: e.boostPct });
+  }
+  if (loanCollected) {
+    for (const c of loanCollection.collections) {
+      railChanges.push({ slot: c.slot, kind: c.left ? 'left' : 'collected', crewId: LOAN_SHARK_ID, amountCents: c.paidCents });
+    }
+  }
   const bankrollToPersist = loanCollected ? loanCollection.bankrollCents : finalNextState.bankrollCents;
 
   // Settled bankroll for this roll, including escrow paid out on a marker clear.
@@ -1529,6 +1571,8 @@ async function rollHandler(
     ...(finalContext.flags.nudgedFrom !== undefined && { nudgedFrom: finalContext.flags.nudgedFrom }),
     ...(finalContext.flags.crapsOutBlocked && { crapsOutBlocked: true }),
     ...(finalContext.flags.martyrSaved === true && { martyrSaved: true }),
+    ...(railChanges.length > 0 && { railChanges }),
+    crewSlots: crewSlotsToPersist,
     highestMarkerReached: (hitMarker && !isDevRun)
       ? Math.max(user.highestMarkerReached, newMarkerIndex)
       : user.highestMarkerReached,
@@ -1583,6 +1627,7 @@ async function rollHandler(
       ...(crossCalibrationExceptionalBonus > 0 && { exceptionalBonusCents: crossCalibrationExceptionalBonus }),
       ...(finalContext.flags.crapsOutBlocked && { crapsOutBlocked: true as const }),
       ...(finalContext.flags.martyrSaved === true && { martyrSaved: true as const }),
+      ...(railChanges.length > 0 && { railChanges }),
       ...(finalContext.flags.clockExpired && { clockExpired: true as const }),
       ...(bossCutPayload !== undefined && { bossCut: bossCutPayload }),
       ...(escrowPayload !== undefined && { escrow: escrowPayload }),

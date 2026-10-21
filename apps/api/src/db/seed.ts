@@ -2,7 +2,8 @@
 // BATTLECRAPS — DATABASE SEED
 // apps/api/src/db/seed.ts
 //
-// Populates the `crew_definitions` table with all 30 crew members.
+// Populates the `crew_definitions` table with all 52 crew members (FB-043
+// added 31–52; the parked survival Legendaries 53–55 are never seeded).
 // Run once after the initial Drizzle migration:
 //
 //   cd apps/api && npx tsx --env-file=.env src/db/seed.ts
@@ -43,9 +44,11 @@ import {
   bookkeeper,
   pressureCooker,
   contrarian,
-  // FB-043 rail crew — first wave (IDs 31–40)
+  // FB-043 rail crew — first wave (IDs 31–40), second wave (41–52)
   wingman, hypeMan, roadie, understudy, bodyguard, middleChild,
   fence, alchemist, arsonist, loanShark,
+  collector, apprentice, streaker, cannibal, loner, unionRep,
+  anchor, palindrome, ringleader, insomniac, martyr, scapegoat,
 } from '@battlecraps/shared';
 import type { CrewMember } from '@battlecraps/shared';
 import { db, pgClient } from './client.js';
@@ -116,6 +119,19 @@ const BRIEF_DESCRIPTIONS: Record<number, string> = {
   38: 'On a win, turns the crew cash before them into a multiplier.',
   39: 'A Seven Out burns your Hype into a multiplier for your next win.',
   40: 'Lends you crew cash every come-out. Repaid with 50% interest when the marker clears.',
+  // ── FB-043 rail crew — second wave ──
+  41: 'Every other crew member\'s fire adds +0.01× for good — on every win.',
+  42: 'Studies the crew member to their left. After 15 of their fires, becomes them.',
+  43: '+0.1× on wins for every roll in a row that 3+ different crew fired.',
+  44: 'At the pub, eats the crew member to their right — and carries their ability at ×1.5.',
+  45: '×1.5 on wins for every empty seat on your rail.',
+  46: '+0.05 Hype every roll for each crew member who shares a type with another.',
+  47: 'In the last seat: +50% of the roll\'s crew cash for each other crew member who fired.',
+  48: 'If your rail\'s types read the same both ways, ×2 on wins.',
+  49: 'On a Point Hit, every crew member fires. On a Seven Out, every save fires — even a spent one.',
+  50: 'Every blank roll counts twice — for your counters, and for Sarge\'s clock.',
+  51: 'Stops a Seven Out by leaving the crew. Their neighbours fire 25% stronger for good.',
+  52: 'Mme. Le Prix\'s charm always lands on them — and they\'re paid while charmed or blacked out.',
 };
 
 // ---------------------------------------------------------------------------
@@ -165,6 +181,19 @@ const DETAILED_DESCRIPTIONS: Record<number, string> = {
   38: 'On a winning roll, the Alchemist takes all the crew cash added before them that roll and turns it into a multiplier: ×(1 + 0.5 for every max bet taken). A multiplier scales the whole payout — your bets\' winnings included — so the Alchemist pays off when the base win is big. Seat them after your cash crew.',
   39: 'On a Seven Out, the Arsonist burns the Hype the reset is about to take: half of everything above 1.0× becomes a one-shot multiplier on your next win (at 3.0× Hype, that\'s ×2.0). A bigger burn replaces a smaller one; the next win spends it.',
   40: 'On every come-out roll the Loan Shark lends you crew cash — 1.5× max bet, amplified by Hype like any crew cash. It\'s all borrowed: when the marker clears, the debt is repaid with 50% interest from your bankroll. Can\'t cover it? They take what\'s there and leave. Firing them collects what you owe, too.',
+  // ── FB-043 rail crew — second wave ──
+  41: 'Every time another crew member fires, the Collector keeps +0.01× for good, and applies all of it to every winning payout: ×(1 + what they\'ve collected). Copies and re-fires count. It never resets while they stay on the rail — a Collector hired early and kept is worth far more than one hired late.',
+  42: 'The Apprentice watches the crew member to their left and counts their fires. At 15 they graduate — they permanently become a copy of that crew member, in their own seat. Change who sits on their left and the count starts again. They can learn anyone but another Apprentice.',
+  43: 'On every roll where 3 or more different crew members fire, the Streaker\'s streak grows by one; a quieter roll resets it. On a win they apply ×(1 + 0.1 per roll in the streak). Pairs with crew who fire every roll — a copier counts as one of the three; a re-fire of the same crew member doesn\'t.',
+  44: 'At a pub you can feed the Cannibal the crew member to their right: that crew member is gone for good, and the Cannibal carries their ability from then on — at ×1.5 Hype, crew cash and multipliers, from the Cannibal\'s seat. They can eat again at later pubs and keep everything. Saves (Lefty, the Floor Walker, the Lucky Charm, the Martyr) are edible too, at full strength, once per shooter. Dice crew, copiers and crew whose power is their memory are not.',
+  45: 'On a win the Loner applies ×1.5 for every empty seat on your active rail — the seats Board Seat and Cargo Hold add count too. The Loner with one partner and three empty seats is ×3.38; alone with four, ×5.06. Spending a pub on nobody is a strategy.',
+  46: 'Every roll, the Union Rep adds +0.05 Hype for each crew member on the rail who shares a type (Dice, Table, Payout, Hype, Wildcard) with someone else there — a pair is +0.10, three of a kind +0.15, the Union Rep included. Small, but it never misses a roll.',
+  47: 'The Anchor only works in your last active seat. After everyone else has fired, they add 50% of this roll\'s crew cash for each other crew member who fired — four others fired, they triple it. Build a rail that fires together and put the Anchor at the end.',
+  48: 'Read your rail\'s types left to right, then right to left (an empty seat counts as its own type). If they match — Hype · Payout · Palindrome · Payout · Hype, or empty · Dice · Palindrome · Dice · empty — the Palindrome applies ×2 to every winning payout. Order is everything.',
+  49: 'On a Point Hit every crew member fires, whether their trigger holds or not. On a Seven Out every save on the rail fires — even one already spent this shooter: Lefty re-rolls again, the Floor Walker refunds again. Dice crew, copiers and rail-shape crew aren\'t forced. The loudest seat on the rail.',
+  50: 'The Insomniac never fires. Instead every blank roll counts twice for anything that counts rolls: the Bookkeeper, the Pressure Cooker, the Streaker — and Sarge\'s clock, which runs out twice as fast. Pairs with your counters; a trap in Sarge\'s room.',
+  51: 'On a Seven Out the Martyr leaves the crew to save the shooter: the roll becomes a blank, every bet stays up, and the shooter lives. The crew members on either side of them fire 25% stronger from then on, for as long as they stay on the rail. Can\'t stop Sarge\'s TIME\'S UP — no save can.',
+  52: 'Anything that picks a crew member picks the Scapegoat: Mme. Le Prix\'s charm lands on them every time, leaving the rest of your rail free. While they\'re charmed or blacked out (The Emissary), they\'re paid hazard pay — 0.1× max bet a roll. Pairs with the Bodyguard: a guarded rail, and the goat takes the hit.',
 };
 
 // ---------------------------------------------------------------------------
@@ -222,6 +251,18 @@ const UNLOCK_DESCRIPTIONS: Record<number, string> = {
   38: 'Earn 5× the max bet in crew cash on one roll.',
   39: 'Seven Out at 3.0× Hype or more.',
   40: 'Clear a marker after dropping below 10% of its target.',
+  // ── FB-043 rail crew — second wave ──
+  41: 'Have your crew fire 100 times in one run.',
+  42: 'Keep one crew member in the same seat for a whole floor.',
+  43: 'Have 3 or more crew fire on 5 rolls in a row.',
+  44: 'Discover the Graduate.',
+  45: 'Clear a boss with 2 or fewer crew.',
+  47: 'Have every seat fire on one roll (5 crew or more), 3 times.',
+  48: 'Clear a marker with a rail whose types read the same both ways.',
+  49: 'Discover 5 combos.',
+  50: 'Survive 12 rolls with one shooter.',
+  51: 'Have Lefty save 10 shooters.',
+  52: 'Have Mme. Le Prix charm the same crew member 3 times in one fight.',
 };
 
 // ---------------------------------------------------------------------------
@@ -241,9 +282,12 @@ const ALL_CREW: CrewMember[] = [
   evenKeel, doorman, grinder,
   handicapper, mirror,
   bookkeeper, pressureCooker, contrarian,
-  // FB-043 rail crew — first wave (IDs 31–40). Wave two (41–52) arrives in Phase 6.
+  // FB-043 rail crew — first wave (IDs 31–40), second wave (41–52). The three
+  // parked survival Legendaries (53–55) are never seeded.
   wingman, hypeMan, roadie, understudy, bodyguard, middleChild,
   fence, alchemist, arsonist, loanShark,
+  collector, apprentice, streaker, cannibal, loner, unionRep,
+  anchor, palindrome, ringleader, insomniac, martyr, scapegoat,
 ];
 
 async function seed(): Promise<void> {

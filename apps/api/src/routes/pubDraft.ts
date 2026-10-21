@@ -75,6 +75,8 @@ interface RoundState {
   roundsBought:        number;
   /** Null when no round is on offer (the opening pub, or this visit's rounds are used). */
   nextRoundPriceCents: number | null;
+  /** FB-043: the Cannibal has eaten this visit (one meal a pub). */
+  cannibalFed:         boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -192,7 +194,11 @@ function drawFill(ctx: PubContext, count: number): { ids: number[]; synergyId: n
 
 function roundState(run: RunRow, draft: StoredPubDraft): RoundState {
   const roundsBought = draft.rounds ?? 0;
-  return { roundsBought, nextRoundPriceCents: getRoundPriceCents(run.currentMarkerIndex, roundsBought) };
+  return {
+    roundsBought,
+    nextRoundPriceCents: getRoundPriceCents(run.currentMarkerIndex, roundsBought),
+    cannibalFed:         draft.fed === true,
+  };
 }
 
 function toResponse(ctx: PubContext, saved: StoredPubDraft): PubDraftEntry[] {
@@ -328,6 +334,8 @@ export async function pubDraftPlugin(app: FastifyInstance): Promise<void> {
         guaranteedIds: kept,
         rounds:        rounds + 1,
         ...(fill.synergyId !== null ? { synergyId: fill.synergyId } : {}),
+        // A round re-draws the cards, not the visit: the Cannibal's meal stands.
+        ...(run.pubDraft.fed === true ? { fed: true } : {}),
       };
       const bankrollCents = run.bankrollCents - price;
 

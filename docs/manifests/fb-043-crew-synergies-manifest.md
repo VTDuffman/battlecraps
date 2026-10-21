@@ -1,7 +1,7 @@
 # Implementation Manifest: FB-043 Crew Synergies — "The Rail Is the Game"
 
 **Design doc:** `docs/design/fb-043-crew-synergies-design.md`
-**Status:** Phases 1–5 done locally (2026-10-21).
+**Status:** Phases 1–6 done locally (2026-10-21).
 
 **Rules:**
 - **Local only:** commit each phase locally; **nothing is pushed until Phase 9 is done and Mike signs off on the whole feature**.
@@ -133,6 +133,17 @@
 1. Seed + tooltips for IDs 41–52; into the draft (honouring `minFloor`).
 2. The Cannibal's pub feed (UI + endpoint); the Loan Shark's collection at the clear; the Apprentice's graduation; the Martyr's exit.
 3. Boss interplay end to end (Le Prix, the Emissary, Sarge).
+
+--- Implemented locally (2026-10-21):
+- **Fixed first (found playtesting Phase 5, own commits):** the Roadie replays its neighbour from the neighbour's own seat (`CopyOptions.ownSeat`); an empty half-copy is no fire (no-change check before scaling). Both sims re-run before/after on one seed — sign-off holds (`fb-043-sim-results.md` addenda). The copier preset became Understudy · Shark · Middle Child · Holly · Roadie.
+- **The second wave in the game:** `seed.ts` seeds 41–52 (brief / detailed / unlock copy — the unlock conditions arrive in Phase 8; the Union Rep is a **Starter**, so they join every Starter-only pub, the opening pub included — 18 Starters now). `CrewPortrait`: tooltips (numbers from `RAIL_CREW_TUNING`), barks, emoji. The draft already honours `minFloor` and parks 53–55.
+- **The rail reaches the client (a bug from Phase 2):** the roll never sent the crew as saved, so the client's rail only caught up on a reload or at the pub — cooldown bars, Phase 5's memory badges, and Phase 6's leaving / graduating crew all stale. Now the socket payload carries `crewSlots` and the HTTP path reads `run.crewSlots`; the store **holds** them (`heldRail`) while the roll's cascade animates and applies them when the queue drains (a Martyr's seat empties after their flash). The classic crew's cooldown bars now move during play too.
+- **The rail's moments:** the roll carries `railChanges` (`left` / `became` / `boosted` / `collected`, from the slot effects and the Loan Shark's collection); `RailMoments` plays them over the seats once the rail catches up — the Martyr's ⚰️ "Go on without me." (bell) with +25% off each neighbour, the Apprentice's "I'm you now." (ding), the Loan Shark's "Pay up." −$X / "We're done here." (ka-ching).
+- **The Cannibal's pub feed:** `POST /runs/:id/crew/:slot/feed` (shared `feedCannibal`) — at the pub only (409), after the draft opens (409), one meal a visit (`StoredPubDraft.fed`, kept through Buy Another Round; 422), edible crew only (422). `pubRounds.cannibalFed` on the draft / round responses. `PubScreen`: 🍖 FEED THE CANNIBAL · {NAME} under the crew row, a second tap confirms ("EAT {NAME} FOR GOOD? TAP AGAIN" / NO), then "Delicious.".
+- **Dev:** `DevScenario.crewMemory` (memory by slot — the dev route stores it; the builder carries it from a preset). **Presets +16 → 60:** one per second-wave crew member (Collector ×1.40, Apprentice 14/15, Streaker 4 in, feed the Cannibal, Cannibal carrying two, Loner + Whale, Union Rep, Anchor, Palindrome, Ringleader, Insomniac + counters, Martyr) and each boss interplay (Le Prix vs the Scapegoat, vs the Bodyguard; the Emissary's blackout vs Bodyguard + Scapegoat; Sarge's clock vs the Insomniac).
+- **Tests:** API 197 → 208 (`railPhase6.test.ts`: railChanges for the Martyr / Apprentice / Loan Shark and none on an ordinary roll; the feed — eats for good, once a visit through a round, pub-only / draft-first / edible-only, the meal fires from the Cannibal's seat; Le Prix never charms the Bodyguard's neighbours; the Ringleader forces a missed trigger — never a Dice crew member; `dev.test.ts`: crewMemory). Shared 625 → 641 (the presets).
+- **Proof:** golden master byte-identical, seeded economy sim byte-identical, typecheck + build clean.
+---
 
 🛑 **Gate:** presets for each new crew member and each boss interplay.
 

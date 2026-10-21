@@ -12,14 +12,19 @@
 //     as at a marker clear; can't pay → they take what's there). Firing them
 //     can't dodge the debt.
 //   - Slot is nulled out and the run is persisted immediately.
+//
+// FB-043 — POST /runs/:id/crew/:slotIndex/feed: feeds the Cannibal in that slot
+// the crew member to their right (shared `feedCannibal`). At a pub only, one
+// meal a visit (`StoredPubDraft.fed`, so it resets with the draft), only an
+// edible crew member (no Dice crew, copiers, passives or memory crew).
 // =============================================================================
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { eq, and } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { runs, type StoredCrewSlots } from '../db/schema.js';
+import { runs, type StoredCrewSlots, type StoredPubDraft } from '../db/schema.js';
 import { requireClerkAuth } from '../lib/clerkAuth.js';
-import { collectLoanSharkDebts } from '@battlecraps/shared';
+import { collectLoanSharkDebts, feedCannibal } from '@battlecraps/shared';
 import { resolveUserByClerkId } from '../lib/resolveUser.js';
 
 interface FireParams {
@@ -103,6 +108,57 @@ export async function crewPlugin(app: FastifyInstance): Promise<void> {
         crewSlots: updated[0].crewSlots,
         ...(loanCollectedCents > 0 ? { bankrollCents, loanCollectedCents } : {}),
       });
+    },
+  );
+
+  // ── FB-043: feed the Cannibal ────────────────────────────────────────────────
+  app.post<{ Params: FireParams }>(
+    '/runs/:id/crew/:slotIndex/feed',
+    { preHandler: [requireClerkAuth] },
+    async (
+      request: FastifyRequest<{ Params: FireParams }>,
+      reply: FastifyReply,
+    ): Promise<void> => {
+      const user = await resolveUserByClerkId(request.clerkId);
+      if (!user) return reply.status(401).send({ error: 'User not found — please re-sign in.' });
+
+      const runId     = request.params.id;
+      const slotIndex = parseInt(request.params.slotIndex, 10);
+      if (isNaN(slotIndex) || slotIndex < 0 || slotIndex > 4) {
+        return reply.status(422).send({ error: 'slotIndex must be 0–4.' });
+      }
+
+      const run = await db.query.runs.findFirst({ where: eq(runs.id, runId) });
+      if (!run) return reply.status(404).send({ error: 'Run not found.' });
+      if (run.userId !== user.id) return reply.status(403).send({ error: 'Forbidden.' });
+      if (run.status !== 'TRANSITION') {
+        return reply.status(409).send({ error: 'The Cannibal only eats at the pub.' });
+      }
+      const draft = run.pubDraft as StoredPubDraft | null;
+      if (draft == null) {
+        return reply.status(409).send({ error: 'Open the pub first.' });
+      }
+      if (draft.fed === true) {
+        return reply.status(422).send({ error: 'The Cannibal has eaten this visit.' });
+      }
+
+      const fed = feedCannibal(run.crewSlots, slotIndex, run.unlockedSlots);
+      if (!fed.ok) return reply.status(422).send({ error: fed.reason });
+
+      const updated = await db
+        .update(runs)
+        .set({
+          crewSlots: fed.slots as StoredCrewSlots,
+          pubDraft:  { ...draft, fed: true },
+          updatedAt: new Date(),
+        })
+        .where(and(eq(runs.id, runId), eq(runs.updatedAt, run.updatedAt)))
+        .returning();
+      if (!updated[0]) {
+        return reply.status(409).send({ error: 'Conflict: run was modified by another request. Please retry.' });
+      }
+
+      return reply.send({ crewSlots: updated[0].crewSlots, eatenCrewId: fed.eatenCrewId, eatenSlot: slotIndex + 1 });
     },
   );
 }

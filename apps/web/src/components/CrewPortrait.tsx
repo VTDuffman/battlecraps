@@ -86,6 +86,19 @@ const ABILITY_DESCRIPTIONS: Record<number, string> = {
   37: `Every roll Hype is above ${RAIL_CREW_TUNING.fence.ceiling.toFixed(1)}×, cashes the excess out as crew cash (${(RAIL_CREW_TUNING.fence.cashPerHype / 10).toFixed(1)}× max bet per 0.1×) — Hype drops to ${RAIL_CREW_TUNING.fence.ceiling.toFixed(1)}×.`,
   38: `On a win, turns the crew cash added before them into a multiplier: ×(1 + ${RAIL_CREW_TUNING.alchemist.multPerMaxBet} per max bet).`,
   39: `On a Seven Out, ${Math.round(RAIL_CREW_TUNING.arsonist.burnShare * 100)}% of the Hype above 1.0× becomes a one-shot multiplier on your next win.`,
+  // ── FB-043 rail crew — second wave (IDs 41–52) ──
+  41: `Every other crew member's fire adds +${(RAIL_CREW_TUNING.collector.perFireHundredths / 100).toFixed(2)}× for good; applies it all to every win.`,
+  42: `Studies the crew member to their left. After ${RAIL_CREW_TUNING.apprentice.graduatesAt} of their fires, becomes them.`,
+  43: `+${RAIL_CREW_TUNING.streaker.perRoll}× on wins for every roll in a row that ${RAIL_CREW_TUNING.streaker.busyRoll}+ different crew fired.`,
+  44: `At the pub, feed them the crew member to their right: they carry that ability at ×${RAIL_CREW_TUNING.cannibal.mealScale} for good.`,
+  45: `×${RAIL_CREW_TUNING.loner.perEmpty} on wins for every empty seat on your rail.`,
+  46: `Every roll: +${RAIL_CREW_TUNING.unionRep.hypePerMember} Hype for each crew member who shares a type with another.`,
+  47: `Last seat only: +${Math.round(RAIL_CREW_TUNING.anchor.perFire * 100)}% of this roll's crew cash for each other crew member who fired.`,
+  48: `If your rail's types read the same both ways (empty seats count), ×${RAIL_CREW_TUNING.palindrome.mult} on wins.`,
+  49: 'On a Point Hit every crew member fires. On a Seven Out every save fires — even a spent one.',
+  50: "Every blank roll counts twice — for your counters, and for Sarge's clock.",
+  51: `Stops a Seven Out by leaving the crew. Their neighbours fire ${RAIL_CREW_TUNING.martyr.boostPct}% stronger for good.`,
+  52: `Le Prix's charm always lands on them. Charmed or blacked out, they're paid ${RAIL_CREW_TUNING.scapegoat.hazardPayMult}× max bet a roll.`,
   // ── IDs 16–30: Starter roster ──────────────────────────────────────────
   16: 'Adds +0.30× Hype whenever a 6 appears on either die.',
   19: 'Adds +0.3× Hype whenever this roll\'s total is higher than the last.',
@@ -198,6 +211,19 @@ const BARK_LINES: Record<number, string> = {
   38: '"Gold into more gold."',   // The Alchemist
   39: '"Let it burn."',           // The Arsonist
   40: '"Take it. Take it all."',  // The Loan Shark
+  // ── IDs 41–52: FB-043 rail crew, second wave ───────────────────────────
+  41: '"Mine now."',              // The Collector
+  42: '"Taking notes."',          // The Apprentice
+  43: '"Don\'t stop!"',           // The Streaker
+  44: '"Mm."',                    // The Cannibal
+  45: '"Better alone."',          // The Loner
+  46: '"Solidarity!"',            // The Union Rep
+  47: '"Everybody pulled."',      // The Anchor
+  48: '"Same both ways."',        // The Palindrome
+  49: '"EVERYBODY UP!"',          // The Ringleader
+  50: '"Still awake."',           // The Insomniac
+  51: '"Go on without me."',      // The Martyr
+  52: '"Baa."',                   // The Scapegoat
 };
 
 function getBark(crewId: number | null, crewName: string | null): string {
@@ -260,6 +286,19 @@ export const CREW_EMOJI: Record<number, string> = {
   38: '⚗️', // The Alchemist — cash into ×Mult
   39: '🔥', // The Arsonist — burns Hype on a 7-out
   40: '🦈', // The Loan Shark — lends, then collects
+  // ── IDs 41–52: FB-043 rail crew, second wave ───────────────────────────
+  41: '🗃️', // The Collector — grows with every other fire
+  42: '🧑‍🎓', // The Apprentice — becomes the crew to their left
+  43: '🏃', // The Streaker — busy rolls in a row
+  44: '🍖', // The Cannibal — eats the crew to their right
+  45: '🐺', // The Loner — empty seats
+  46: '✊', // The Union Rep — shared types
+  47: '⚓', // The Anchor — last seat
+  48: '🔄', // The Palindrome — the rail reads both ways
+  49: '🎪', // The Ringleader — everybody fires
+  50: '🥱', // The Insomniac — blanks count twice
+  51: '⚰️', // The Martyr — saves the shooter by leaving
+  52: '🐐', // The Scapegoat — takes the charm
 };
 
 // Die face Unicode characters — index 0 unused; indices 1–6 map to ⚀–⚅

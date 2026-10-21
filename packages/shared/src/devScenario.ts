@@ -31,6 +31,11 @@ export interface DevScenario {
   bets?:                 Bets;
   /** Crew ids by slot index (length ≤ 5). null = empty slot. */
   crew?:                 (number | null)[];
+  /**
+   * FB-043: crew memory by slot index (the Apprentice one fire from graduating,
+   * a Streaker mid-streak, a Cannibal who has eaten…). null / omitted = none.
+   */
+  crewMemory?:           (Readonly<Record<string, number | readonly number[]>> | null)[];
   unlockedSlots?:        3 | 4 | 5;
   compPerkIds?:          number[];
   /** Raw bossPointHits override — meaning depends on the boss rule (see clampBossCounter). */
@@ -147,7 +152,7 @@ function beatenBosses(markerIndex: number) {
 }
 
 /** What a real player would plausibly have on arriving at `markerIndex`. */
-export function getRealisticDefaults(markerIndex: number): Required<Omit<DevScenario, 'name' | 'point' | 'crew' | 'ignoreUnlocks' | 'signalTransitCents' | 'signalTransitHype' | 'signalDarkRolls' | 'convergenceRooms' | 'convergenceState'>> {
+export function getRealisticDefaults(markerIndex: number): Required<Omit<DevScenario, 'name' | 'point' | 'crew' | 'crewMemory' | 'ignoreUnlocks' | 'signalTransitCents' | 'signalTransitHype' | 'signalDarkRolls' | 'convergenceRooms' | 'convergenceState'>> {
   const idx    = clampMarkerIndex(markerIndex);
   const target = MARKER_TARGETS[idx] ?? 0;
   const bosses = beatenBosses(idx);

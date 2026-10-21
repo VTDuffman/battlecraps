@@ -56,6 +56,7 @@ import { TideWater } from './TideWater.js';
 import { DiceZone }      from './DiceZone.js';
 import { CrewPortrait }  from './CrewPortrait.js';
 import { ChainSparks }   from './ChainSparks.js';
+import { RailMoments }   from './RailMoments.js';
 import { RollLog }       from './RollLog.js';
 import { useCrowdAudio }       from '../hooks/useCrowdAudio.js';
 import { useFloorMusic }       from '../hooks/useFloorMusic.js';
@@ -467,6 +468,8 @@ export const TableBoard: React.FC<{ onNewRun?: () => void; onReturnToTitle?: () 
         </DndContext>
         {/* FB-043: the chain — a spark from the seat that set this fire off */}
         <ChainSparks />
+        {/* FB-043: the rail's moments — the Martyr leaving, a graduation, a collection */}
+        <RailMoments />
         {/* FB-039: static over the dark rail */}
         {crewDark && (
           <div className="animate-signal-static pointer-events-none absolute inset-0 flex items-center justify-center rounded" style={{

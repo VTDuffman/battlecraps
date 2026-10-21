@@ -211,6 +211,22 @@ export interface PubRounds {
   roundsBought:        number;
   /** Null when no round is on offer (the opening pub, or this visit's rounds are used). */
   nextRoundPriceCents: number | null;
+  /** FB-043: the Cannibal has eaten this visit (one meal a pub). */
+  cannibalFed:         boolean;
+}
+
+/**
+ * FB-043: a change to the rail after a roll (mirrors RailChange in the API's
+ * rolls.ts) — the Martyr leaving, the Apprentice graduating, a boost, the Loan
+ * Shark collecting or leaving. `crewId` is who sat in the slot before.
+ */
+export interface RailChange {
+  slot:         number;
+  kind:         'left' | 'became' | 'boosted' | 'collected';
+  crewId:       number;
+  toCrewId?:    number;
+  boostPct?:    number;
+  amountCents?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -266,6 +282,10 @@ interface TurnSettledPayload {
   highestMarkerReached:    number;
   /** Sarge's DOUBLE_TIME clock ran out — a blank on the last allowed roll became a SEVEN_OUT. */
   clockExpired?:           boolean;
+  /** FB-043: the crew as saved after this roll (cooldowns, memory, rail changes). */
+  crewSlots?:              StoredCrewSlots;
+  /** FB-043: what happened to the rail after this roll. */
+  railChanges?:            RailChange[];
   /**
    * Index of the crew slot currently enchanted by Mme. Le Prix.
    * Present only during a DISABLE_CREW boss fight (mid-fight updates).
@@ -685,6 +705,16 @@ export interface GameState {
 
   /** FB-043: bumps on every round bought — PubScreen replays the fresh-round moment. */
   pubRoundSeq: number;
+
+  /**
+   * FB-043: the crew as saved after the last roll, held while that roll's
+   * cascade still animates (a Martyr's seat empties after their flash, not
+   * before). Applied by dequeueEvent when the queue drains.
+   */
+  heldRail: { crewSlots: StoredCrewSlots; changes: RailChange[] } | null;
+
+  /** FB-043: the rail's changes now playing (RailMoments); key re-fires them. */
+  railMoment: { changes: RailChange[]; key: number } | null;
 
   /**
    * True when there are unacknowledged unlocks AND no cascade animations are
@@ -1158,6 +1188,13 @@ export interface GameActions {
    */
   buyRound(): Promise<void>;
 
+  /**
+   * FB-043: POST /runs/:id/crew/:slot/feed — the Cannibal in `slot` eats the
+   * crew member to their right (at a pub, once a visit). Throws the server's
+   * reason when refused. Returns the eaten crew ID.
+   */
+  feedCannibal(slot: number): Promise<number>;
+
   /** Clear the hype flash after the animation completes. */
   clearHypeFlash(): void;
 
@@ -1466,6 +1503,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
   pubDraft:              [],
   pubRounds:             null,
   pubRoundSeq:           0,
+  heldRail:              null,
+  railMoment:            null,
   unlockModalReady:      false,
   victoryShown:            false,
   victoryComplete:         false,
@@ -1532,6 +1571,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       ...(isNewRun && { rollHistory: [], seenCompCount: 0 }),
       pendingCascadeQueue:       [],
       cascadeQueue:              [],
+      heldRail:                  null,
+      railMoment:                null,
       pendingTransition:         false,
       chipRainDone:              false,
       celebrationSnapshot:       null,
@@ -1864,6 +1905,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       _reRollKey:            0,
       pendingCascadeQueue:       [],
       cascadeQueue:              [],
+      heldRail:                  null,
+      railMoment:                null,
       pendingTransition:         false,
       chipRainDone:              false,
       celebrationSnapshot:       null,
@@ -2009,6 +2052,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
           bossPointHits:        number;
           bets:                 Bets;
           highestMarkerReached?: number;
+          /** FB-043: the crew as saved after the roll. */
+          crewSlots?:           StoredCrewSlots;
         };
         roll: {
           autoClear:       boolean;
@@ -2019,6 +2064,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
           resolvedBets:    Bets;
           payoutBreakdown: { passLine: number; odds: number; hardways: number };
           mechanicFreeze:  null;
+          railChanges?:    RailChange[];
         };
       };
 
@@ -2047,6 +2093,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
         newBossPointHits:        data.run.bossPointHits,
         payoutBreakdown:         data.roll.payoutBreakdown,
         highestMarkerReached:    data.run.highestMarkerReached ?? 0,
+        ...(data.run.crewSlots   !== undefined && { crewSlots:   data.run.crewSlots   }),
+        ...(data.roll.railChanges !== undefined && { railChanges: data.roll.railChanges }),
       };
       set({ pendingSettlement: settlement });
       get().applyPendingSettlement();
@@ -2089,6 +2137,15 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
 
   dequeueEvent() {
     set((state) => ({ cascadeQueue: state.cascadeQueue.slice(1) }));
+    // FB-043: the roll's cascade has finished — the rail catches up, its moments play.
+    const held = get().heldRail;
+    if (held !== null && get().cascadeQueue.length === 0) {
+      set({
+        crewSlots: held.crewSlots,
+        heldRail:  null,
+        ...(held.changes.length > 0 ? { railMoment: { changes: held.changes, key: Date.now() } } : {}),
+      });
+    }
     const { cascadeQueue, chipRainDone, pendingTransition } = get();
     if (cascadeQueue.length === 0 && chipRainDone && pendingTransition) {
       setTimeout(() => {
@@ -2333,6 +2390,13 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
     const newCrewSlots = p.removedCrewSlot !== undefined
       ? (currentCrewSlots.map((slot, i) => (i === p.removedCrewSlot ? null : slot)) as StoredCrewSlots)
       : currentCrewSlots;
+    // FB-043: the crew as saved after the roll (cooldowns, memory, who left).
+    // While the roll's cascade animates, hold it — dequeueEvent applies it when
+    // the queue drains, then the rail's moments play.
+    const rollCrew  = p.crewSlots ?? null;
+    const holdRail  = rollCrew !== null && pendingCascadeQueue.length > 0;
+    const railNow   = rollCrew !== null && !holdRail;
+    const changes   = p.railChanges ?? [];
 
     // ── FB-032: boss defeat cinematic — hold GAME_OVER while it plays ────────
     // A run-ending roll (not the final-marker victory) at a boss that defines a
@@ -2487,7 +2551,9 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       exceptionalBonus:      (p.exceptionalBonusCents ?? 0) > 0
         ? { cents: p.exceptionalBonusCents ?? 0, key: (oldExceptionalBonus?.key ?? 0) + 1 }
         : oldExceptionalBonus,
-      crewSlots:             newCrewSlots,
+      crewSlots:             railNow ? rollCrew : newCrewSlots,
+      heldRail:              holdRail ? { crewSlots: rollCrew, changes } : null,
+      ...(railNow && changes.length > 0 ? { railMoment: { changes, key: Date.now() } } : {}),
       // FB-032: The Foreman's Cut. On the paying-off roll the register keeps the
       // final total (≥ Payoff) through the PAID IN FULL stamp.
       bossProgressCents:     p.bossCut ? p.bossCut.total : 0,
@@ -2751,6 +2817,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
           bossPointHits:        number;
           bets:                 Bets;
           highestMarkerReached?: number;
+          /** FB-043: the crew as saved after the roll. */
+          crewSlots?:           StoredCrewSlots;
         };
         roll: {
           autoClear?:       boolean;
@@ -2781,6 +2849,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
           removedCrewSlot?: number;
           convergence?: ConvergenceFacts;
           bossCut?: BossCut;
+          railChanges?: RailChange[];
         };
       };
 
@@ -2819,6 +2888,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
           ...(data.roll.orbit !== undefined && { orbit: data.roll.orbit }),
           ...(data.roll.signal !== undefined && { signal: data.roll.signal }),
           ...(data.roll.convergence !== undefined && { convergence: data.roll.convergence }),
+          ...(data.run.crewSlots   !== undefined && { crewSlots:   data.run.crewSlots   }),
+          ...(data.roll.railChanges !== undefined && { railChanges: data.roll.railChanges }),
         };
         set({ pendingSettlement: autoSettlement });
         get().applyPendingSettlement();
@@ -2862,6 +2933,9 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
         ...(data.roll.clockExpired    === true      && { clockExpired:    true as const              }),
         ...(data.roll.removedCrewSlot !== undefined && { removedCrewSlot: data.roll.removedCrewSlot  }),
         ...(data.roll.bossCut         !== undefined && { bossCut:         data.roll.bossCut          }),
+        // FB-043: the crew as saved (cooldowns, memory, who left) and what changed.
+        ...(data.run.crewSlots        !== undefined && { crewSlots:       data.run.crewSlots         }),
+        ...(data.roll.railChanges     !== undefined && { railChanges:     data.roll.railChanges      }),
       };
 
       const isLeftySave = settlement.originalDice !== undefined;
@@ -3112,7 +3186,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       const data = (await res.json()) as { draft: PubDraftEntry[] } & Partial<PubRounds>;
       set({
         pubDraft:  data.draft,
-        pubRounds: { roundsBought: data.roundsBought ?? 0, nextRoundPriceCents: data.nextRoundPriceCents ?? null },
+        pubRounds: { roundsBought: data.roundsBought ?? 0, nextRoundPriceCents: data.nextRoundPriceCents ?? null, cannibalFed: data.cannibalFed ?? false },
       });
     } catch {
       // Non-fatal — PubScreen handles empty draft gracefully.
@@ -3134,10 +3208,30 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
     const data = (await res.json()) as { draft: PubDraftEntry[]; bankrollCents: number } & PubRounds;
     set((st) => ({
       pubDraft:    data.draft,
-      pubRounds:   { roundsBought: data.roundsBought, nextRoundPriceCents: data.nextRoundPriceCents },
+      pubRounds:   { roundsBought: data.roundsBought, nextRoundPriceCents: data.nextRoundPriceCents, cannibalFed: data.cannibalFed },
       bankroll:    data.bankrollCents,
       pubRoundSeq: st.pubRoundSeq + 1,
     }));
+  },
+
+  async feedCannibal(slot: number) {
+    const { runId } = get();
+    if (!runId) throw new Error('No active run.');
+    const token = await get().getToken?.();
+    const res = await fetch(`${API_BASE}/api/v1/runs/${runId}/crew/${slot}/feed`, {
+      method:  'POST',
+      headers: { Authorization: `Bearer ${token ?? ''}` },
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(err.error ?? `Feed failed: ${res.status}`);
+    }
+    const data = (await res.json()) as { crewSlots: StoredCrewSlots; eatenCrewId: number };
+    set((st) => ({
+      crewSlots: data.crewSlots,
+      pubRounds: st.pubRounds ? { ...st.pubRounds, cannibalFed: true } : st.pubRounds,
+    }));
+    return data.eatenCrewId;
   },
 
   clearHypeFlash() {

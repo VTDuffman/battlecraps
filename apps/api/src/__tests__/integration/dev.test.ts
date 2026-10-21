@@ -294,6 +294,20 @@ describe('POST /dev/runs', () => {
     expect(ignored.status, JSON.stringify(ignored.body)).toBe(201);
   });
 
+  it('FB-043: crewMemory seeds a crew member mid-run (the Apprentice one fire from graduating)', async () => {
+    setDevEnv('true', TEST_CLERK_ID);
+    const { status, body } = await createDevRun({
+      markerIndex: 13, crew: [8, 42], crewMemory: [null, { of: 8, count: 14 }], ignoreUnlocks: true,
+    });
+    expect(status, JSON.stringify(body)).toBe(201);
+    const run = await getRun(body['runId'] as string);
+    expect(run.crewSlots).toEqual([
+      { crewId: 8, cooldownState: 0 },
+      { crewId: 42, cooldownState: 0, memory: { of: 8, count: 14 } },
+      null, null, null,
+    ]);
+  });
+
   it('rejects unknown crew ids (422) and malformed scenarios (400)', async () => {
     setDevEnv('true', TEST_CLERK_ID);
     expect((await createDevRun({ markerIndex: 0, crew: [999], ignoreUnlocks: true })).status).toBe(422);

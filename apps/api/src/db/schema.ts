@@ -92,6 +92,8 @@ export interface StoredPubDraft {
   synergyId?:    number;
   /** FB-043: Buy Another Round — rounds bought this visit (absent = 0). Resets with the draft. */
   rounds?:       number;
+  /** FB-043: the Cannibal ate this visit (one meal a pub). Resets with the draft. */
+  fed?:          boolean;
 }
 
 export type StoredCrewSlots = [

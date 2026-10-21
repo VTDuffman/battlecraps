@@ -93,6 +93,8 @@ const scenarioSchema = z.object({
   point:                z.union([z.literal(4), z.literal(5), z.literal(6), z.literal(8), z.literal(9), z.literal(10)]).optional(),
   bets:                 betsSchema.optional(),
   crew:                 z.array(z.number().int().positive().nullable()).max(5).optional(),
+  // FB-043: crew memory by slot — integers, or integer lists (the Cannibal's meals).
+  crewMemory:           z.array(z.record(z.union([z.number().int(), z.array(z.number().int()).max(20)])).nullable()).max(5).optional(),
   unlockedSlots:        z.union([z.literal(3), z.literal(4), z.literal(5)]).optional(),
   compPerkIds:          z.array(z.number().int().positive()).max(16).optional(),
   bossCounter:          z.number().int().min(0).max(20).optional(),
@@ -176,10 +178,15 @@ const forceSchema = z.object({
   action: z.literal('GAME_OVER'),
 }).strict();
 
-function toStoredCrewSlots(crew: (number | null)[]): StoredCrewSlots {
+function toStoredCrewSlots(
+  crew:    (number | null)[],
+  memory?: (Record<string, number | number[]> | null)[],
+): StoredCrewSlots {
   const slot = (i: number) => {
     const id = crew[i];
-    return id === null || id === undefined ? null : { crewId: id, cooldownState: 0 };
+    if (id === null || id === undefined) return null;
+    const m = memory?.[i];
+    return m != null && Object.keys(m).length > 0 ? { crewId: id, cooldownState: 0, memory: m } : { crewId: id, cooldownState: 0 };
   };
   return [slot(0), slot(1), slot(2), slot(3), slot(4)];
 }
@@ -211,7 +218,7 @@ export async function devPlugin(app: FastifyInstance): Promise<void> {
       const crewError = await validateCrew(state.crew, user, scenario.ignoreUnlocks === true);
       if (crewError) return reply.status(422).send(crewError);
 
-      const crewSlots = toStoredCrewSlots(state.crew);
+      const crewSlots = toStoredCrewSlots(state.crew, parsed.data.crewMemory);
 
       // ── 3. Le Prix entry charm — same pick as the real pub exit ──────────
       // Only when the scenario didn't pin a slot and the run starts at the boss.

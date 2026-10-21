@@ -28,6 +28,8 @@ import {
   getSlotsAfterBossComp,
   getMinBet,
   MAX_ROUNDS_PER_PUB,
+  CANNIBAL_ID,
+  isEdible,
 } from '@battlecraps/shared';
 import { useGameStore, selectBankrollDisplay } from '../store/useGameStore.js';
 import type { CrewRosterEntry, PubDraftEntry } from '../store/useGameStore.js';
@@ -345,6 +347,9 @@ export const PubScreen: React.FC = () => {
   const unlockedSlots      = useGameStore((s) => getSlotsAfterBossComp(s.currentMarkerIndex - 1, s.unlockedSlots));
   const recruitCrew        = useGameStore((s) => s.recruitCrew);
   const fireCrew           = useGameStore((s) => s.fireCrew);
+  // FB-043: the Cannibal's meal (once a visit)
+  const feedCannibal       = useGameStore((s) => s.feedCannibal);
+  const cannibalFed        = useGameStore((s) => s.pubRounds?.cannibalFed ?? false);
   const currentMarkerIndex = useGameStore((s) => s.currentMarkerIndex);
   // FB-041: the opening pub — a free Starter pick before the first roll.
   const isOpening          = isOpeningPub(currentMarkerIndex);
@@ -414,6 +419,10 @@ export const PubScreen: React.FC = () => {
   const [selectedSlot,  setSelectedSlot]  = useState<number | null>(null);
   const [isLoading,     setIsLoading]     = useState(false);
   const [errorMsg,      setErrorMsg]      = useState<string | null>(null);
+  // FB-043: feeding the Cannibal — a second tap confirms (the meal is for good).
+  const [feedArmed,     setFeedArmed]     = useState(false);
+  const [feeding,       setFeeding]       = useState(false);
+  const [fedLine,       setFedLine]       = useState<string | null>(null);
 
   const handleCrewClick = useCallback((crew: PubDraftEntry) => {
     if (selectedCrew?.id === crew.id) {
@@ -636,6 +645,54 @@ export const PubScreen: React.FC = () => {
             />
           ))}
         </div>
+
+        {/* FB-043: feed the Cannibal the crew member to their right */}
+        {(() => {
+          const seat = crewSlots.slice(0, unlockedSlots).findIndex((c, i) => {
+            const right = i + 1 < unlockedSlots ? crewSlots[i + 1] : null;
+            return c?.crewId === CANNIBAL_ID && right != null && isEdible(right.crewId);
+          });
+          const meal = seat >= 0 ? crewSlots[seat + 1] : null;
+          if (fedLine !== null) {
+            return <div className="mt-1 text-center font-pixel text-r-10 text-rose-200">{fedLine}</div>;
+          }
+          if (seat < 0 || meal == null || cannibalFed) return null;
+          const mealName = (crewNameMap[meal.crewId] ?? `#${meal.crewId}`).replace(/^The /, '').toUpperCase();
+          return (
+            <div className="mt-1 flex justify-center gap-2">
+              <button
+                type="button"
+                disabled={feeding}
+                onClick={() => {
+                  if (!feedArmed) { setFeedArmed(true); return; }
+                  setFeeding(true);
+                  setErrorMsg(null);
+                  feedCannibal(seat)
+                    .then(() => { setFedLine(`🍖 "Delicious." — the Cannibal carries ${mealName} now`); setTimeout(() => setFedLine(null), 2600); })
+                    .catch((err: unknown) => setErrorMsg(err instanceof Error ? err.message : 'The Cannibal won\'t eat.'))
+                    .finally(() => { setFeeding(false); setFeedArmed(false); });
+                }}
+                className={[
+                  'px-3 py-1 rounded border font-pixel text-r-10 tracking-wide transition-colors',
+                  feedArmed
+                    ? 'border-rose-400 bg-rose-800/60 text-rose-100'
+                    : 'border-rose-700/60 bg-rose-950/40 text-rose-300 hover:bg-rose-900/40',
+                ].join(' ')}
+              >
+                {feedArmed ? `EAT ${mealName} FOR GOOD? TAP AGAIN` : `🍖 FEED THE CANNIBAL · ${mealName}`}
+              </button>
+              {feedArmed && (
+                <button
+                  type="button"
+                  onClick={() => setFeedArmed(false)}
+                  className="px-2 py-1 rounded border border-stone-600/50 font-pixel text-r-10 text-stone-400"
+                >
+                  NO
+                </button>
+              )}
+            </div>
+          );
+        })()}
       </section>
 
       {/* ── Slot picker (slides in when a crew is selected) ───────────────────── */}

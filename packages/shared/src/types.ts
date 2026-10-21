@@ -562,6 +562,12 @@ export interface CopyOptions {
   readonly scale?: number;
   /** Skip the copied crew member's trigger (a retrigger: they already fired). */
   readonly force?: boolean;
+  /**
+   * Run the ability as the copied crew member sees the rail from their own seat
+   * (a retrigger — the Roadie replays what they did), not from the copier's.
+   * Default false: a copy runs from the copier's seat (the Understudy, the Mimic).
+   */
+  readonly ownSeat?: boolean;
 }
 
 /**

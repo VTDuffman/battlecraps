@@ -333,7 +333,9 @@ export function resolveCascade(
   /** The rail as seat `seat` sees it right now. */
   function railFor(seat: number): RailView {
     const copy: RailView['copy'] = (src, c, rd, opts = {}) => {
-      const r = runFrom(seat, src, c, rd, opts);
+      // A retrigger replays the crew member from their own seat; a copy runs
+      // their ability from this one.
+      const r = runFrom(opts.ownSeat === true ? src : seat, src, c, rd, opts);
       // A copy never spends the copier, and never writes anyone's memory / rail.
       return r === null
         ? null

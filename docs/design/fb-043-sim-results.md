@@ -247,3 +247,12 @@ The sim models the server's escape, bail and per-boss "roll off". The smart play
 - **Keep the Ringleader rework** — it's the survival breaker, late and rare (a Legendary plus Lefty, an unlock-gated Epic).
 - **Keep the Cannibal rework** — neutral, but it gives the Cannibal a reason to exist.
 - **Cut the Getaway Driver, the Bail Bondsman and the Fixer** — no variant tested beats a Starter in its seat. If you want them back, they'd need to **earn as well as protect** (e.g. the Fixer adds crew cash on the rolls it fixes); that's a fresh design pass.
+
+## Addendum (2026-10-21) — the Roadie replays from the neighbour's own seat
+
+**Bug (found playtesting Phase 5):** the Roadie re-fired its left neighbour through the copy routine, which runs an ability *as if from the copier's seat*. Seat-reading crew (the Middle Child, the Understudy, the Alchemist; Phase 6's Anchor / Loner / Union Rep / Palindrome) then read the wrong neighbours. On the Understudy · Shark · Middle Child · Roadie rail the re-fired Middle Child saw itself and an empty slot and did nothing; with Holly on the Roadie's right it copied itself and Holly. **Fix:** `CopyOptions.ownSeat` — the Roadie replays from the neighbour's seat; copies (Understudy, Mimic, Middle Child) stay seat-relative.
+
+**Re-run** (seed 43, shipped tuning, `SIM_N` 1500 / smart 300; before and after on the same seed):
+- **Unchanged byte for byte:** `solo`, `combos`, `early`, `edges` — no scripted rail puts the Roadie right of a seat-reading crew member. Golden master (classic 30) and the seeded economy sim also identical.
+- **Changed — only the smart players' rows** (`headline`, `confirm`, `late`, `loner`, `circus`): the smart player scores options by replaying rails, so a few rail values moved, its picks moved, and the whole random path after them. The shifts are inside the sample noise and go both ways.
+- **The sign-off still holds** — `confirm` (n = 1200, 95%): all-52 smart vs classic smart **+5.2 / +3.8 / +4.8** points (no rounds / shipped 0.5× rounds / 1× rounds), was +3.3 / +6.4 / +5.1. Headline full-greedy 25.3% (was 26.7%, ±5 at n = 300). Nothing breaks early.

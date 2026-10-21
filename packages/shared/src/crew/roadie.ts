@@ -35,7 +35,9 @@ export const roadie: CrewMember = {
   },
 
   apply(ctx: TurnContext, rollDice: RollDiceFn, rail: RailView): ExecuteResult {
-    const again = rail.copy(rail.slotIndex - 1, ctx, rollDice, { force: true });
+    // From the neighbour's own seat: they do again exactly what they did (a
+    // Middle Child re-reads their own neighbours, not the Roadie's).
+    const again = rail.copy(rail.slotIndex - 1, ctx, rollDice, { force: true, ownSeat: true });
     return again === null
       ? { context: ctx, newCooldown: 0 }
       : { ...again, causeSlot: rail.slotIndex - 1 };

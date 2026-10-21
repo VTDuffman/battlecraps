@@ -86,6 +86,24 @@ describe('The Roadie', () => {
   it('does nothing when the left neighbour did not fire', () => {
     expect(ids(resolveCascade([crew.hypeTrainHolly, crew.roadie], blank(), neverCalledRng))).toEqual([]);
   });
+
+  it('replays the neighbour from their own seat, not the Roadie\'s', () => {
+    const seats: number[] = [];
+    const spy: CrewMember = {
+      ...crew.shark,
+      apply(ctx, rd, rail) { seats.push(rail.slotIndex); return crew.shark.apply!.call(this, ctx, rd, rail); },
+    };
+    const r = resolveCascade([null, spy, crew.roadie], pointHit(), neverCalledRng);
+    expect(ids(r)).toEqual([crew.shark.id, crew.roadie.id]);
+    expect(seats).toEqual([1, 1]);   // own fire, then the Roadie's replay — both from seat 1
+  });
+
+  it('a re-fired Middle Child reads their own neighbours (never the Roadie\'s right)', () => {
+    // Before the fix the Middle Child, replayed from the Roadie's seat, saw
+    // itself on the left and Holly on the right — and copied Holly's Hype.
+    const r = resolveCascade([crew.shark, crew.middleChild, crew.roadie, crew.hypeTrainHolly], pointHit({ hype: 1 }), neverCalledRng);
+    expect(r.finalContext.hype).toBeCloseTo(1.25);   // Holly's own fire only
+  });
 });
 
 describe('The Understudy', () => {

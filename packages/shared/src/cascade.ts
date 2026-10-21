@@ -321,10 +321,12 @@ export function resolveCascade(
     } finally {
       depth--;
     }
+    // A copy that did nothing is no fire — check before scaling (scaling always
+    // builds a new context, so an empty half-copy would otherwise count).
+    if (r.context === c && r.signal === undefined) return null;
     if (opts.scale !== undefined && opts.scale !== 1) {
       r = { ...r, context: scaleGains(c, r.context, opts.scale, opts.scale < 1) };
     }
-    if (r.context === c && r.signal === undefined) return null;
     bump(src);
     if (topLevel) copySink.push(src);
     return r;

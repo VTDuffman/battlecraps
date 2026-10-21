@@ -104,6 +104,15 @@ describe('The Roadie', () => {
     const r = resolveCascade([crew.shark, crew.middleChild, crew.roadie, crew.hypeTrainHolly], pointHit({ hype: 1 }), neverCalledRng);
     expect(r.finalContext.hype).toBeCloseTo(1.25);   // Holly's own fire only
   });
+
+  it('a half-copy that adds nothing is no fire (no spark, no run used)', () => {
+    // The Middle Child's half of the Roadie adds nothing here (the Shark is at
+    // its 3 runs), so the Middle Child copied only the Shark.
+    const r = resolveCascade([crew.understudy, crew.shark, crew.middleChild, crew.roadie], pointHit(), neverCalledRng);
+    const mc = r.events.find((e) => e.crewId === crew.middleChild.id);
+    expect(mc?.copyOfSlot).toBe(1);
+    expect(mc?.copyOfSlots).toBeUndefined();
+  });
 });
 
 describe('The Understudy', () => {

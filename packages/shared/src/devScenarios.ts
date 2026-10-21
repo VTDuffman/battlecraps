@@ -385,11 +385,15 @@ export const DEV_SCENARIOS: readonly DevScenario[] = [
     ignoreUnlocks: true,
   },
   {
-    // Copiers: the Understudy copies the Shark first; the Middle Child takes half
-    // of the Shark and the Roadie; the Roadie fires the Middle Child again.
-    name:          'Rail — Understudy · Shark · Middle Child · Roadie',
+    // Copiers, on a Point Hit: the Understudy copies the Shark first (cyan spark,
+    // the Shark's face); the Middle Child takes half of the Shark and half of
+    // Holly (two cyan sparks, both faces); the Roadie fires Holly again (violet,
+    // Holly's seat rings twice). Holly sits between them so neither runs out of
+    // its 3 runs a roll.
+    name:          'Rail — Understudy · Shark · Middle Child · Holly · Roadie',
     markerIndex:   13,
-    crew:          [34, 8, 36, 33],
+    crew:          [34, 8, 36, 11, 33],
+    unlockedSlots: 5,
     ignoreUnlocks: true,
   },
   // ── FB-043 Phase 5 — the chain on the rail ────────────────────────────────

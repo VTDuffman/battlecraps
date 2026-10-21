@@ -256,3 +256,9 @@ The sim models the server's escape, bail and per-boss "roll off". The smart play
 - **Unchanged byte for byte:** `solo`, `combos`, `early`, `edges` — no scripted rail puts the Roadie right of a seat-reading crew member. Golden master (classic 30) and the seeded economy sim also identical.
 - **Changed — only the smart players' rows** (`headline`, `confirm`, `late`, `loner`, `circus`): the smart player scores options by replaying rails, so a few rail values moved, its picks moved, and the whole random path after them. The shifts are inside the sample noise and go both ways.
 - **The sign-off still holds** — `confirm` (n = 1200, 95%): all-52 smart vs classic smart **+5.2 / +3.8 / +4.8** points (no rounds / shipped 0.5× rounds / 1× rounds), was +3.3 / +6.4 / +5.1. Headline full-greedy 25.3% (was 26.7%, ±5 at n = 300). Nothing breaks early.
+
+## Addendum (2026-10-21) — an empty half-copy is no fire
+
+**Bug (same playtest):** the cascade halved a copy's gains *before* checking whether the copy did anything — and halving always builds a new context — so a Middle Child half-copy of a neighbour who did nothing still counted as a fire: a spurious spark from that seat, and one of that ability's 3 runs a roll used up. **Fix:** the no-change check runs before the scaling.
+
+**Re-run** (same seed and sizes as the Roadie addendum, before and after): **every mode identical** apart from the run-time line — the empty copies never changed a number in the sim, only the event record. The sign-off stands as above. (The copier preset moved to Understudy · Shark · Middle Child · Holly · Roadie, 5 seats: on the old rail the Shark ran out of its 3 runs before the Roadie's turn, by design.)

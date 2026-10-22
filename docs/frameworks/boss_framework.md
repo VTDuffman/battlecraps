@@ -196,6 +196,8 @@ ruleParams: { rule: 'DOUBLE_TIME', rollLimit: 6 }
 - **Victory — HONORABLY DISCHARGED** (`victoryCinematic`): certificate slides up, a small green stamp comes down onto its blank band (thud + jolt), bugle call, "…not bad, soldier. Dismissed." (~4.6s, inside the celebration hold).
 - **Defeat — DISHONORABLE DISCHARGE** (`defeatCinematic`): NOTICE OF DISCHARGE, red stamp, dog tags drop and jingle, "Drop and give me twenty… thousand." (~6.2s). Both moments share `components/cinematics/DischargeForm.tsx`.
 
+**With the rail crew (FB-043):** the Insomniac makes every blank count twice — on Sarge's clock too (`blankTicksForSlots`), so with them seated the clock runs out twice as fast. A trap in his room, on purpose. The Martyr can't stop TIME'S UP (like every save).
+
 **Comp:** Member's Jacket — +1 shooter (6 instead of 5) at every marker for the rest of the run. `recruit.ts` checks `run.compPerkIds` at every pub exit.
 
 ---
@@ -220,6 +222,8 @@ ruleParams: { rule: 'DOUBLE_TIME', rollLimit: 6 }
 **Implementation note:** `modifyCascadeOrder` returns every slot except the charmed one. The charmed slot index (0-based) is stored in `bossPointHits`; `rolls.ts` reselects it with the server RNG after each come-out resolution and emits it as `charmedCrewSlot`.
 
 **History:** originally a full crew shutdown (`modifyCascadeOrder` → `[]`); briefly a 35% additive tax ("The Tariff", FB-026 Step 2); replaced by The Enchantment on 2026-05-30.
+
+**With the rail crew (FB-043):** her pick goes through shared `charmCandidates` — the Scapegoat is always picked (and paid hazard pay, 0.1× max bet, every roll under the glass); the Bodyguard's neighbours can't be picked (the Bodyguard is fair game). A charmed seat is **benched**, not emptied: it still counts as a neighbour, so a charm in the middle of a Feedback Loop breaks the chain. Combo: the Fall Guy (hazard pay 3 times in one fight). Unlocks: the Bodyguard (clear her with nobody charmed twice), the Scapegoat (the same crew member charmed 3 times).
 
 **Comp:** The Keepsake — on Seven Out, keep half the Hype above 1.0× instead of resetting: `nextHype = 1 + (hype − 1) / 2` (plus any crew hype gained that roll). 2.0× → 1.5×. Not applied during the Commander fight, where Orbital Decay replaces the reset.
 
@@ -274,6 +278,8 @@ ruleParams: { rule: 'TRIBUTE', escrowSeizurePct: 0.75 }
 - **Roll log** (KI-083): in escrow fights crew cash reads "<crew>: $X → the offering"; "Released from the offering" and "The Hierophant: $X tribute" get their own lines; Net counts only what was paid.
 - **Victory — THE EYE CLOSES** (`victoryCinematic`): his SVG eye (`cinematics/HierophantEye.tsx`) opens in a ring of candles before the sanctum doors, looks you over and closes; the candles go out one by one; the doors grind open and light floods in under a major choir (~8.2 s, hold 8.6 s).
 - **Defeat — THE ORDER COLLECTS** (`defeatCinematic`): hooded figures close in, your bankroll drains into the bowl, the eye opens and burns, three bell tolls, candles out to black, "The order always collects." (~8.3 s).
+
+**With the rail crew (FB-043):** crew cash from the Wingman, the Loan Shark, the Fence and the Anchor is escrowed like any other crew cash; the Alchemist's multiplier is not (it's a multiplier) — the converters are one answer to him.
 
 **Comp:** The Covenant — **"The Order Protects"** (FB-036, replaced the old seizure-halving effect that did nothing once he was beaten — FB-029). Once per marker, the first Seven-Out doesn't cost a shooter: bets are still lost, Hype still resets, the point clears, and other seven-out consequences (The Architect building his next room, the Emissary dropping the signal) still apply. `runs.covenant_spent_marker` stores the marker where it was used; the save is available whenever that ≠ `currentMarkerIndex`. It can save the last shooter. `turn:settled` carries `covenantSaved: true`; the client shows THE ORDER PROTECTS (`CovenantFlash`).
 
@@ -333,6 +339,8 @@ ruleParams: { rule: 'ORBITAL_DECAY', bleedPct: 0.20 }
 - **Victory — ESCAPE VELOCITY** (`victoryCinematic`): engines ignite, the ship breaks orbit, the planet falls away, stars streak into hyperspace, the jump; "…orbital mechanics didn't account for you. Gravity's compliments." (~8 s, hold 8.4 s).
 - **Defeat — LOSS OF SIGNAL** (`defeatCinematic`): MASTER CAUTION, re-entry (glow, plasma, shaking, a roar that **hard-cuts**), silent static, LOSS OF SIGNAL, "In space, no one can hear you scream." (~8.3 s).
 
+**With the rail crew (FB-043):** the Fence cashes Hype above 2.0× into crew cash before the bleed can take it, and the Arsonist turns a 7-out's Hype into a stored multiplier — Hype builds' answers to the bleed.
+
 **Comp:** Cargo Hold — `unlockedSlots` becomes 5.
 
 ---
@@ -356,6 +364,8 @@ ruleParams: { rule: 'TRANSMISSION_DELAY', blackoutRolls: 6 }
 - **Transmission line** (`TransmissionLine.tsx`, on the table): CREW 👥 → TABLE 🎲 over a scrolling sine wave; the packet waits mid-line "IN TRANSIT +$X · +0.30×" and pops "RECEIVED …" (ping) next roll; a Seven-Out turns the line to red static ("SIGNAL LOST", static burst) with "NO SIGNAL · n" counting down, then "CONTACT RESTORED". While dark the crew rail greys out under scanline static.
 - **Victory — MESSAGE RECEIVED** (`victoryCinematic`): dark screen, falling glyphs, INCOMING TRANSMISSION, his line decodes from cycling alien glyphs one character at a time, MESSAGE RECEIVED locks in; "[The entity pauses for 0.3 seconds. This is the equivalent of applause.]" (~8.4 s, hold 8.8 s).
 - **Defeat — TRANSLATED** (`defeatCinematic`): your bankroll and crew dissolve into glyphs, a green tractor beam draws them up and out, the screen is left a sea of symbols; "[Translation complete. You will be studied.]" (~8.3 s).
+
+**With the rail crew (FB-043):** the blackout **benches** the dark seats (`CascadeOptions.benchedSlots`) — they keep their seats, so neighbour links still see them. The Bodyguard's neighbours keep firing through it (still a roll late); a dark Scapegoat is paid hazard pay.
 
 **Comp:** The Frequency — every Natural on the come-out awards a flat 3% of the current marker target, for the rest of the run.
 
@@ -390,6 +400,8 @@ In a full run (`gauntlet-economy-sim.mjs`, chained, pass line) he clears 82% (mi
 ```typescript
 ruleParams: { rule: 'CONVERGENCE' }
 ```
+
+**With the rail crew (FB-043):** every room's rule meets the rail crew as it does in its own fight (the Le Prix room's charm picks the Scapegoat, the Sarge room's clock ticks twice with the Insomniac…). The stacked rooms test whether a build survives everything at once.
 
 **Comp:** None. `compReward: 'NONE'`.
 

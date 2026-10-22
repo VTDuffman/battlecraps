@@ -804,7 +804,7 @@ export interface GameState {
   unlockModalReady: boolean;
 
   /**
-   * Full 30-crew roster with per-user unlock status.
+   * Full 52-crew roster with per-user unlock status (FB-043 added 31–52).
    * null = not yet fetched (loading). Populated by fetchCrewRoster(), which is
    * called automatically by clearTransition() when the pub screen is about to mount.
    * Cleared to null on connectToRun (new/refreshed run) so it re-fetches each visit.

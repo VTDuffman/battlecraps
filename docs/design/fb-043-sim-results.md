@@ -262,3 +262,12 @@ The sim models the server's escape, bail and per-boss "roll off". The smart play
 **Bug (same playtest):** the cascade halved a copy's gains *before* checking whether the copy did anything — and halving always builds a new context — so a Middle Child half-copy of a neighbour who did nothing still counted as a fire: a spurious spark from that seat, and one of that ability's 3 runs a roll used up. **Fix:** the no-change check runs before the scaling.
 
 **Re-run** (same seed and sizes as the Roadie addendum, before and after): **every mode identical** apart from the run-time line — the empty copies never changed a number in the sim, only the event record. The sign-off stands as above. (The copier preset moved to Understudy · Shark · Middle Child · Holly · Roadie, 5 seats: on the old rail the Shark ran out of its 3 runs before the Roadie's turn, by design.)
+
+
+## Addendum (2026-10-22) — Phase 9 validation on the shipped game
+
+Everything in Phases 4–8 on top of the signed-off numbers (the Roadie / empty-copy fixes, the Long Shift's signature, the second wave seeded, the unlocks). Runner: `scripts/sim/run-fb043-study.sh` → `scripts/sim/baselines/fb-043/final/`.
+
+- **The rail crew still help, not break** — `confirm` (n = 1200, 95%): all-52 smart player vs the classic 30 **+5.2 / +3.8 / +4.8** points finish (no rounds / the shipped 0.5× rounds / 1× rounds) — inside the Phase 3 sign-off's +3–6. Headline: full-greedy 25.3% vs classic-greedy 16.7% (n = 300).
+- **The classic game is untouched** — the FB-041 `validate` run (N = 4000, seed 7) is **byte-identical** on the build before FB-043 (`da0f556`) and on this one. (Every phase also kept the seed-7 N = 400 economy sim and the classic-crew golden master byte-identical.)
+- **A pre-existing note, not FB-043:** the validate numbers are a little lower than the 2026-10-15 `post-fb-041/validate.txt` on the finish-from-Floor-5 rows (mixed ≈ 55–57% vs 62.6%; cash ≈ 39–40% vs 44.3%; whole-run cash ≈ 13% vs 16%). The pre-FB-043 build shows the same — the cause is FB-040 (the Architect's Convergence, sim-tuned to −19 to −24), which landed after that baseline. The reach-Floor-4 rows (no Architect) didn't move. Cash at the edge of its bands is worth a look in a later balance pass; it isn't part of FB-043.

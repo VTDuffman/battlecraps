@@ -321,6 +321,23 @@ export const CrewAndBossesSection: React.FC = () => {
         after every roll. Start with three slots — earn more by defeating bosses.
       </p>
 
+      {/* FB-043: the rail — seating is the build */}
+      <div className="rounded border border-amber-500/20 bg-amber-950/10 p-3 space-y-1.5 font-mono text-r-12 text-white/60 leading-relaxed">
+        <div className="font-pixel text-r-11 text-amber-300/80 tracking-widest">THE RAIL</div>
+        <p>
+          Some crew watch the dice; others watch <span className="text-amber-200/80">each other</span> — the
+          seat to their left or right, who fired before them, the empty seats. Where you seat them is the build:
+          drag portraits to reorder between rolls.
+        </p>
+        <ul className="list-disc pl-4 space-y-1">
+          <li>When one crew member sets off another, a <span className="text-amber-200/80">spark</span> jumps between them. The first time you see a pairing it says <span className="text-amber-200/80">NEW LINK</span>.</li>
+          <li>At the pub, a card framed <span className="text-yellow-300/80">★ SYNERGY</span> works with someone on your rail — work out who. Once you've seen a pairing fire, the card names the partner and where to seat them.</li>
+          <li><span className="text-amber-200/80">Buy Another Round</span> re-draws the pub's cards; the price doubles each round, three a visit. Fire a crew member at any time to free a seat.</li>
+          <li>Some crew remember things — a debt, a stored multiplier, a streak — shown as a badge on their portrait.</li>
+          <li>Find the right crew side by side and the rail does something new: a <span className="text-amber-200/80">combo</span>. Discoveries fill the Combo Book below — and unlock crew.</li>
+        </ul>
+      </div>
+
       {crewRoster === null ? (
         <div className="font-pixel text-r-12 text-white/30 text-center py-6 animate-pulse">
           LOADING ROSTER…

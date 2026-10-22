@@ -13,6 +13,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  COMBOS,
   GAUNTLET,
   MARKER_TARGETS,
   getBossCounterRange,
@@ -103,6 +104,12 @@ const DevPanel: React.FC = () => {
   const [previewUnlocks,  setPreviewUnlocks]  = useState<number[]>([1, 13]);
   // FB-043 Phase 8: the rail crew's signature entrances.
   const [previewCrew,     setPreviewCrew]     = useState<number>(31);
+  const [previewCombo,    setPreviewCombo]    = useState<string>(COMBOS[0]?.id ?? 'feedback');
+  /** FB-043 Phase 9: COMBO DISCOVERED (first) or a known combo's flash, on the rail. */
+  const previewComboStamp = (first: boolean) => {
+    setOpen(false);
+    useGameStore.setState({ comboMoment: { combos: [{ id: previewCombo, first }], key: Date.now() } });
+  };
   const previewEntrance = useGameStore((s) => s.previewEntrance);
   const [unlockDraft,     setUnlockDraft]     = useState<number[]>([]);
   const [queueCinematic,  setQueueCinematic]  = useState(false);
@@ -442,6 +449,15 @@ const DevPanel: React.FC = () => {
                       ))}
                     </select>
                   </DevRow>
+                  <DevRow label="Combo">
+                    <select className={devSelectCls} value={previewCombo} onChange={(e) => setPreviewCombo(e.target.value)}>
+                      {COMBOS.map((c) => <option key={c.id} value={c.id}>{c.name}{c.secret ? ' (secret)' : ''}</option>)}
+                    </select>
+                  </DevRow>
+                  <div className="flex flex-wrap gap-1">
+                    <button type="button" disabled={locked} className={smallBtn} onClick={() => previewComboStamp(true)}>COMBO DISCOVERED</button>
+                    <button type="button" disabled={locked} className={smallBtn} onClick={() => previewComboStamp(false)}>Known combo</button>
+                  </div>
                   <div className="flex flex-wrap gap-1">
                     <button type="button" disabled={locked} className={smallBtn} onClick={() => { setOpen(false); previewEntrance(previewCrew); }}>Entrance</button>
                     <button type="button" disabled={locked} className={smallBtn} onClick={() => playHireFlourish(previewCrew)}>Hire flourish sound</button>

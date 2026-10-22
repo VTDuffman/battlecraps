@@ -1,6 +1,6 @@
 # FB-043: Crew Synergies — "The Rail Is the Game" (Design)
 
-**Status:** Design agreed 2026-10-18; Phase 3 sim signed off 2026-10-18 (`docs/design/fb-043-sim-results.md`) — the numbers below are the shipped ones.
+**Status:** **Implemented locally 2026-10-22** (all 9 phases — manifest: `docs/manifests/implemented/fb-043-crew-synergies-manifest.md`; not yet pushed). Design agreed 2026-10-18; Phase 3 sim signed off 2026-10-18 (`docs/design/fb-043-sim-results.md`) — the numbers below are the shipped ones. Where the build differs from this design (decided during the phases) the manifest's per-phase notes say so: partners named only for seen pairings, NEW LINK, the Long Shift's signature, dev runs that report but never record, the three survival Legendaries parked.
 **Supersedes:** `crew-expansion-brainstorm.md` and `crew-synergies-brainstorm.md` (2026-05-20). Those predate every boss redesign (FB-030–FB-040), the FB-041 economy and the current roster numbering; a few of their ideas are carried over here (the Roadie, the Loan Shark, the Martyr's spirit).
 
 ---

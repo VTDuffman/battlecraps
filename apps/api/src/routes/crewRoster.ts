@@ -2,7 +2,8 @@
 // BATTLECRAPS — GET /crew-roster
 // apps/api/src/routes/crewRoster.ts
 //
-// Returns the full 30-crew roster with unlock status for the authenticated user.
+// Returns the full 52-crew roster (FB-043 added 31–52) with unlock status for the
+// authenticated user — and (FB-043 Phase 7) the player's Combo Book.
 //
 // A crew member is available if:
 //   - crewDefinitions.isStarterRoster === true  (IDs 16–30), OR

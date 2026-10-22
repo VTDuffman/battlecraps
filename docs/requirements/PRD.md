@@ -168,7 +168,7 @@ Odds with a 6-roll clock: points time out 18% (4/10), 14% (5/9) and 11% (6/8) of
 
 5.2 The Crew (30)
 
-30 crew members: 15 Starter crew (IDs 16–30, always available) and 15 unlockable crew (IDs 1–15, earned via in-game achievements). Full abilities, numbers, unlock conditions and player-facing copy: `docs/frameworks/crew_framework.md` (copy mirrors `apps/api/src/db/seed.ts`).
+52 crew members: 15 Starter crew (IDs 16–30, always available) and 15 unlockable crew (IDs 1–15, earned via in-game achievements) — plus, since FB-043, the 22 **rail crew** (IDs 31–52) who play off each other (3 Starters, 19 unlockable — some through Combo Book discoveries). Full abilities, numbers, unlock conditions and player-facing copy: `docs/frameworks/crew_framework.md` (copy mirrors `apps/api/src/db/seed.ts`).
 
 Hire cost scales with rarity and the marker just cleared (2× max bet for Starter up to 9× for Legendary). Cash-bonus crew scale with the current marker's max bet.
 

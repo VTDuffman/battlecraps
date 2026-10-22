@@ -1998,9 +1998,9 @@ Boss trackers are squeezed into the header and status section, while the felt be
 ## FB-043 — Crew Synergies: "The Rail Is the Game"
 
 **Type:** Feature (22 new crew + engine)
-**Area:** `packages/shared/src/cascade.ts`, `types.ts` (`CrewMember`), `crew/`, `apps/api/src/routes/rolls.ts` + `recruit.ts`, `apps/api/src/db/seed.ts`, `apps/web/src/components/CrewPortrait.tsx` + the crew rail, `PubScreen`
-**Status:** Designed (2026-10-18) — design agreed (add on top, keep the rule-breakers, no selling, breaking combos late); Buy Another Round, the Combo Book, unlocks, signature entrances + barks; sim-first; pending manifest
-**Design:** `docs/design/fb-043-crew-synergies-design.md`
+**Area:** `packages/shared/src/cascade.ts`, `types.ts` (`CrewMember`), `crew/` (rail, chain, combos, synergy, ids, tuning, registry + 22 crew), `apps/api/src/routes/rolls.ts` / `pubDraft.ts` / `crew.ts` / `crewRoster.ts` / `dev.ts`, `lib/railUnlocks.ts`, `db/seed.ts` + migration 0012, `apps/web` (the rail — `ChainSparks`, `RailMoments`, `ComboStamp`, `CrewPortrait` —, `PubScreen`, `CrewEntrance`, `UnlockModal`, Crew & Bosses help, Dev Panel)
+**Status:** Implemented locally (2026-10-22) — all 9 phases; **not pushed** — awaiting review and playtesting before release
+**Design:** `docs/design/fb-043-crew-synergies-design.md` · **Sim:** `docs/design/fb-043-sim-results.md` · **Manifest:** `docs/manifests/implemented/fb-043-crew-synergies-manifest.md`
 
 ### Solution
 

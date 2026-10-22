@@ -119,7 +119,7 @@ export type { ChainStep, ChainLinkKind, ChainEventLike, DescribeChainOptions } f
 export type { TransitionType, CelebrationSnapshot, FloorConfig, FloorAtmosphere, FloorId } from './floors.js';
 export { FLOORS, getFloorById, getFloorByMarkerIndex } from './floors.js';
 
-// All 30 crew + server-side sentinel IDs
+// All 52 crew (the classic 30 + the FB-043 rail crew 31–52) + server-side sentinel IDs
 export {
   // Original 15 (IDs 1–15) — require unlock
   lefty, physicsProfessor, mechanic,

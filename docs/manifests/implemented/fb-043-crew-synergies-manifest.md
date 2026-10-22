@@ -1,7 +1,7 @@
 # Implementation Manifest: FB-043 Crew Synergies — "The Rail Is the Game"
 
 **Design doc:** `docs/design/fb-043-crew-synergies-design.md`
-**Status:** Phases 1–8 done locally (2026-10-22).
+**Status:** All 9 phases done locally (2026-10-22) — **not pushed**; in UAT (`docs/testing/fb-043-uat-test-plan.md`).
 
 **Rules:**
 - **Local only:** commit each phase locally; **nothing is pushed until Phase 9 is done and Mike signs off on the whole feature**.
@@ -191,5 +191,14 @@
 2. Dev presets per combo; a "discover" preview in the Dev Panel.
 3. A full-run sim validation on the shipped numbers.
 4. Docs: CLAUDE.md, backlog, design → Implemented.
+
+--- Implemented locally (2026-10-22):
+- **Copy:** `crew_framework.md` gains "The Rail Crew — IDs 31–52" (rules of the rail, a summary table, a full entry per crew member — generated from `seed.ts` + the shipped tuning — and the Combo Book); `boss_framework.md` a "with the rail crew" note on Sarge, Le Prix, the Hierophant, the Commander, the Emissary and the Architect; the PRD's crew count; How to Play → Crew & Bosses → **THE RAIL** (seating, sparks / NEW LINK, ★ SYNERGY and named partners, Buy Another Round, firing, badges, combos); stale "30 crew" comments. `seed.ts` / `CrewPortrait` were audited against the engine (Phase 6 corrected the Apprentice, Streaker and Loner copy; Phase 8 added the unlock quotes). Sal's crew line is still right; the rules screen has no crew copy to change.
+- **Dev:** Dev Panel → Preview → **Combo** (COMBO DISCOVERED / Known combo for any entry). Presets: 66 — every combo discoverable from one (Phase 7).
+- **Validation:** `run-fb043-study.sh` fixed (it still asked for the retired `proposed` tuning) → `baselines/fb-043/final/`. The rail crew +3.8 to +5.2 points (n = 1200); the classic game's FB-041 validate byte-identical before / after FB-043. Note: the finish-from-Floor-5 bands sit lower than the 10-15 baseline because of FB-040 (pre-existing).
+- **Docs:** CLAUDE.md (current state, architecture lines), the backlog (FB-043 → implemented locally), the design doc's status, this manifest moved to `implemented/`, the sim results' Phase 9 addendum.
+- **UAT:** `docs/testing/fb-043-uat-test-plan.md` — ~175 manual tests by category with steps, expected results, pass / fail, a defect log and an ideas log. Writing it found two defects, logged open there: **D-1** clearing a marker by ADVANCE / auto-collect skips the Loan Shark's collection; **D-2** hiring over a Loan Shark you owe drops the debt.
+- **Still open (by choice):** COMBO DISCOVERED's "the chain's portraits light in turn" (a shine sweeps the rail).
+---
 
 🛑 **Gate:** FB-043 complete → Mike reviews everything → push.

@@ -2,7 +2,7 @@
 
 > Values and descriptions sourced from code. Brief and detailed descriptions are the canonical player-facing copy; code UI strings should be updated to match.
 >
-> **Implementation status:** All 30 crew are live as of FB-012. IDs 16–30 are Starter rarity (available from the first run). IDs 1–15 are unlock-gated — earned through specific in-game achievements. Technical design: `docs/design/crew-implementation-design.md`.
+> **Implementation status:** 52 crew. The 30 classic crew are live as of FB-012 — IDs 16–30 are Starter rarity (available from the first run); IDs 1–15 are unlock-gated, earned through specific in-game achievements (technical design: `docs/design/crew-implementation-design.md`). **FB-043 added the 22 rail crew (IDs 31–52)** — see [The Rail Crew](#the-rail-crew--ids-3152-fb-043) at the end; the Wingman, the Hype Man and the Union Rep are Starters.
 
 ---
 
@@ -779,3 +779,407 @@ Two player-facing copy fields are defined per crew member. The canonical strings
 | `previousRollTotal` | `number \| null` | Momentum, Echo, Contrarian |
 | `shooterRollCount` | `number` | Bookkeeper |
 | `pointPhaseBlankStreak` | `number` | Pressure Cooker |
+
+---
+
+## The Rail Crew — IDs 31–52 (FB-043)
+
+> Generated 2026-10-22 from `apps/api/src/db/seed.ts` (copy) and the shared engine (numbers: `RAIL_CREW_TUNING`, shipped after the Phase 3 sim — `docs/design/fb-043-sim-results.md`). Design: `docs/design/fb-043-crew-synergies-design.md`.
+
+These crew read the **rail**, not just the dice: the crew to their left or right, who fired this roll, the empty seats, the types along the rail. Seating is the build.
+
+### Rules of the rail
+
+- **Neighbours** are the adjacent seats; an empty seat is **not** skipped (it breaks a link). The cascade still runs left → right.
+- **Copies and re-fires:** a copy (the Understudy, the Middle Child, the Mimic) runs another seat's ability **from the copier's seat**; a re-fire (the Roadie) replays the neighbour **from their own seat**. One ability runs at most **3 times a roll**; copies nest at most **3 deep**; a copy that adds nothing is no fire.
+- **Memory:** some crew keep integer state across rolls and markers (the Loan Shark's debt, the Collector's ×, the Apprentice's count, the Streaker's streak, the Cannibal's meals, a Martyr's boost) — persisted with the slot, shown as a badge on the portrait, gone when they leave.
+- **Rail changes** apply after the roll (the Martyr leaves, the Apprentice becomes their teacher, a boost); **benched** seats (Le Prix's charm, the Emissary's blackout) keep their seat and still count as neighbours.
+- **Rule lists** (`crew/ids.ts`): uncopyable — Martyr, Apprentice, Cannibal, Ringleader, Bodyguard, Insomniac, Scapegoat; never forced by the Ringleader — Dice crew, saves, copiers / re-fires, passives, rail-shape crew; inedible for the Cannibal — Dice crew, copiers, passives, memory crew (saves **are** edible).
+- **Arriving late:** each has a `minFloor` (Floor 2 for Uncommon/Rare, 4 for Epic, 6 for Legendary) on top of the draft's rarity gate; an unlock earned early stays queued until that floor.
+- **The pub:** Buy Another Round re-draws (0.5× max bet, doubling, ≤ 3 a visit, never at the opening pub); every draw leads with a ★ synergy card (works with someone seated); partners are named only once you've seen the pairing fire. The Cannibal eats at the pub, once a visit.
+
+### Summary
+
+| ID | Crew | | Type | Rarity | From | Hire | Ability | Unlock |
+|---|---|---|---|---|---|---|---|---|
+| 31 | The Wingman | 🤝 | PAYOUT | Starter | F1 | 2× | When the crew member to their left adds Hype, adds a floor-scaled cash bonus. | None (Starter — available from the start) |
+| 32 | The Hype Man | 📣 | HYPE | Starter | F1 | 2× | When the crew member to their left adds cash, +0.35 Hype. | None (Starter — available from the start) |
+| 33 | The Roadie | 🎸 | WILDCARD | Rare | F2 | 5× | Fires the crew member to their left again. | Discover the Feedback Loop. |
+| 34 | The Understudy | 🎭 | WILDCARD | Epic | F4 | 7× | Copies the crew member to their right — and goes first. | Have The Mimic fire 25 times. |
+| 35 | The Bodyguard | 🛡️ | TABLE | Uncommon | F2 | 4× | Their neighbours can't be charmed, and keep firing through a blackout. | Clear Mme. Le Prix without her charm landing on the same crew member twice. |
+| 36 | The Middle Child | 👶 | WILDCARD | Rare | F2 | 5× | With a neighbour on each side, adds half of each one's effect. | Have both neighbours of your centre seat fire on the same roll, 10 times in one run. |
+| 37 | The Fence | 💰 | PAYOUT | Rare | F2 | 5× | Cashes out Hype above 2.0× into crew cash. | Reach 4.0× Hype. |
+| 38 | The Alchemist | ⚗️ | WILDCARD | Epic | F4 | 7× | On a win, turns the crew cash before them into a multiplier. | Earn 5× the max bet in crew cash on one roll. |
+| 39 | The Arsonist | 🔥 | HYPE | Rare | F2 | 5× | A Seven Out burns your Hype into a multiplier for your next win. | Seven Out at 3.0× Hype or more. |
+| 40 | The Loan Shark | 🦈 | PAYOUT | Uncommon | F2 | 4× | Lends you crew cash every come-out. Repaid with 50% interest when the marker clears. | Clear a marker after dropping below 10% of its target. |
+| 41 | The Collector | 🗃️ | WILDCARD | Epic | F4 | 7× | Every other crew member's fire adds +0.01× for good — on every win. | Have your crew fire 100 times in one run. |
+| 42 | The Apprentice | 🧑‍🎓 | WILDCARD | Rare | F2 | 5× | Studies the crew member to their left. After 15 of their fires, becomes them. | Keep one crew member in the same seat for a whole floor. |
+| 43 | The Streaker | 🏃 | WILDCARD | Uncommon | F2 | 4× | +0.1× on wins for every roll in a row that 3+ different crew fired. | Have 3 or more crew fire on 5 rolls in a row. |
+| 44 | The Cannibal | 🍖 | WILDCARD | Legendary | F6 | 9× | At the pub, eats the crew member to their right — and carries their ability at ×1.5. | Discover the Graduate. |
+| 45 | The Loner | 🐺 | WILDCARD | Epic | F4 | 7× | ×1.5 on wins for every empty seat on your rail. | Clear a boss with 2 or fewer crew. |
+| 46 | The Union Rep | ✊ | HYPE | Starter | F1 | 2× | +0.05 Hype every roll for each crew member who shares a type with another. | None (Starter — available from the start) |
+| 47 | The Anchor | ⚓ | TABLE | Rare | F2 | 5× | In the last seat: +50% of the roll's crew cash for each other crew member who fired. | Have every seat fire on one roll (5 crew or more), 3 times. |
+| 48 | The Palindrome | 🔄 | WILDCARD | Epic | F4 | 7× | If your rail's types read the same both ways, ×2 on wins. | Clear a marker with a rail whose types read the same both ways. |
+| 49 | The Ringleader | 🎪 | WILDCARD | Legendary | F6 | 9× | On a Point Hit, every crew member fires. On a Seven Out, every save fires — even a spent one. | Discover 5 combos. |
+| 50 | The Insomniac | 🥱 | WILDCARD | Uncommon | F2 | 4× | Every blank roll counts twice — for your counters, and for Sarge's clock. | Survive 12 rolls with one shooter. |
+| 51 | The Martyr | ⚰️ | TABLE | Rare | F2 | 5× | Stops a Seven Out by leaving the crew. Their neighbours fire 25% stronger for good. | Have Lefty save 10 shooters. |
+| 52 | The Scapegoat | 🐐 | TABLE | Uncommon | F2 | 4× | Mme. Le Prix's charm always lands on them — and they're paid while charmed or blacked out. | Have Mme. Le Prix charm the same crew member 3 times in one fight. |
+
+### Neighbours — crew who watch the crew
+
+#### 31. The Wingman
+| Field | Value |
+|---|---|
+| **ID** | 31 |
+| **Visual ID** | `wingman` |
+| **Emoji** | 🤝 |
+| **Category** | PAYOUT |
+| **Rarity** | Starter (from Floor 1) |
+| **Hire cost** | 2× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | cash 0.4× max bet (floor-scaled) |
+| **Unlock Mechanism** | None (Starter — available from the start) |
+| **Brief Description** | When the crew member to their left adds Hype, adds a floor-scaled cash bonus. |
+| **Detailed Description** | The Wingman watches their left. Whenever the crew member in the seat to their left adds Hype on a roll, the Wingman adds a floor-scaled cash bonus (0.4× max bet) to the payout pool — amplified by Hype like any crew cash. An empty seat on their left means no partner. Put them right of a Hype crew member; put a Hype Man to their right and the chain keeps going. |
+
+#### 32. The Hype Man
+| Field | Value |
+|---|---|
+| **ID** | 32 |
+| **Visual ID** | `hype_man` |
+| **Emoji** | 📣 |
+| **Category** | HYPE |
+| **Rarity** | Starter (from Floor 1) |
+| **Hire cost** | 2× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | +0.35 Hype |
+| **Unlock Mechanism** | None (Starter — available from the start) |
+| **Brief Description** | When the crew member to their left adds cash, +0.35 Hype. |
+| **Detailed Description** | The Hype Man watches their left. Whenever the crew member in the seat to their left adds cash on a roll, the Hype Man adds +0.35 Hype. An empty seat on their left means no partner. The mirror of the Wingman — alternate the two and one roll can run the whole rail. |
+
+#### 33. The Roadie
+| Field | Value |
+|---|---|
+| **ID** | 33 |
+| **Visual ID** | `roadie` |
+| **Emoji** | 🎸 |
+| **Category** | WILDCARD |
+| **Rarity** | Rare (from Floor 2) |
+| **Hire cost** | 5× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Unlock Mechanism** | Discover the Feedback Loop. |
+| **Brief Description** | Fires the crew member to their left again. |
+| **Detailed Description** | If the crew member to their left fired this roll, the Roadie runs their ability a second time. Never a Dice crew member (a second re-roll could undo a save) and never another Roadie. One crew member's ability runs at most 3 times in a roll, however it's copied. |
+| **Unlock quote** | That loop you just ran? I can play it twice. Put me on the end of the line. |
+
+#### 34. The Understudy
+| Field | Value |
+|---|---|
+| **ID** | 34 |
+| **Visual ID** | `understudy` |
+| **Emoji** | 🎭 |
+| **Category** | WILDCARD |
+| **Rarity** | Epic (from Floor 4) |
+| **Hire cost** | 7× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Unlock Mechanism** | Have The Mimic fire 25 times. |
+| **Brief Description** | Copies the crew member to their right — and goes first. |
+| **Detailed Description** | Before the crew member to their right takes their turn, the Understudy checks whether that crew member's ability would fire — from the Understudy's seat — and, if it would, uses it first. The Mimic copies whoever fired before it; the Understudy copies the one coming next. A copy can copy a copy, three deep at most. |
+| **Unlock quote** | I've watched that Mimic work for weeks. Copying the last act is easy — I copy the next one. |
+
+#### 35. The Bodyguard
+| Field | Value |
+|---|---|
+| **ID** | 35 |
+| **Visual ID** | `bodyguard` |
+| **Emoji** | 🛡️ |
+| **Category** | TABLE |
+| **Rarity** | Uncommon (from Floor 2) |
+| **Hire cost** | 4× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Unlock Mechanism** | Clear Mme. Le Prix without her charm landing on the same crew member twice. |
+| **Brief Description** | Their neighbours can't be charmed, and keep firing through a blackout. |
+| **Detailed Description** | The Bodyguard never fires. Instead, the crew members on either side of them are protected: Mme. Le Prix can't charm them (she picks someone else — the Bodyguard is fair game), and they keep firing through The Emissary's blackout (still a roll late). Seat them between your two most important crew. |
+| **Unlock quote** | She went for your crew and missed every time. I can make that permanent. |
+
+#### 36. The Middle Child
+| Field | Value |
+|---|---|
+| **ID** | 36 |
+| **Visual ID** | `middle_child` |
+| **Emoji** | 👶 |
+| **Category** | WILDCARD |
+| **Rarity** | Rare (from Floor 2) |
+| **Hire cost** | 5× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | 50% of each neighbour (Hype, cash, multipliers) |
+| **Unlock Mechanism** | Have both neighbours of your centre seat fire on the same roll, 10 times in one run. |
+| **Brief Description** | With a neighbour on each side, adds half of each one's effect. |
+| **Detailed Description** | The Middle Child only works between two crew members. On a roll where either neighbour's ability would fire, the Middle Child adds half of it — Hype, crew cash and multipliers only (half a re-roll isn't a thing). Two strong neighbours, two half-copies. |
+| **Unlock quote** | Everybody always forgets the one in the middle. Sit me between two of your best and see who gets forgotten. |
+
+### Converters — turn one resource into another
+
+#### 37. The Fence
+| Field | Value |
+|---|---|
+| **ID** | 37 |
+| **Visual ID** | `fence` |
+| **Emoji** | 💰 |
+| **Category** | PAYOUT |
+| **Rarity** | Rare (from Floor 2) |
+| **Hire cost** | 5× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | ceiling 2.0×; 2× max bet per 1.0× Hype cashed |
+| **Unlock Mechanism** | Reach 4.0× Hype. |
+| **Brief Description** | Cashes out Hype above 2.0× into crew cash. |
+| **Detailed Description** | Every roll your Hype is above 2.0×, the Fence cashes out the excess as crew cash — 0.2× max bet for every 0.1× of Hype — and Hype drops to 2.0×. That roll pays at 2.0×, but the cash is banked: it can't bleed away (The Commander) or reset on a Seven Out. |
+| **Unlock quote** | Four times the Hype and nowhere to spend it? I know a guy. I AM the guy. |
+
+#### 38. The Alchemist
+| Field | Value |
+|---|---|
+| **ID** | 38 |
+| **Visual ID** | `alchemist` |
+| **Emoji** | ⚗️ |
+| **Category** | WILDCARD |
+| **Rarity** | Epic (from Floor 4) |
+| **Hire cost** | 7× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | ×(1 + 0.5 per max bet taken), wins only |
+| **Unlock Mechanism** | Earn 5× the max bet in crew cash on one roll. |
+| **Brief Description** | On a win, turns the crew cash before them into a multiplier. |
+| **Detailed Description** | On a winning roll, the Alchemist takes all the crew cash added before them that roll and turns it into a multiplier: ×(1 + 0.5 for every max bet taken). A multiplier scales the whole payout — your bets' winnings included — so the Alchemist pays off when the base win is big. Seat them after your cash crew. |
+| **Unlock quote** | All that loose change on one roll. Give it to me and I'll make it something that multiplies. |
+
+#### 39. The Arsonist
+| Field | Value |
+|---|---|
+| **ID** | 39 |
+| **Visual ID** | `arsonist` |
+| **Emoji** | 🔥 |
+| **Category** | HYPE |
+| **Rarity** | Rare (from Floor 2) |
+| **Hire cost** | 5× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | 50% of Hype above 1.0× stored (hundredths in memory) |
+| **Unlock Mechanism** | Seven Out at 3.0× Hype or more. |
+| **Brief Description** | A Seven Out burns your Hype into a multiplier for your next win. |
+| **Detailed Description** | On a Seven Out, the Arsonist burns the Hype the reset is about to take: half of everything above 1.0× becomes a one-shot multiplier on your next win (at 3.0× Hype, that's ×2.0). A bigger burn replaces a smaller one; the next win spends it. |
+| **Unlock quote** | You were on fire when it went out. Next time, let me keep the flame. |
+
+#### 40. The Loan Shark
+| Field | Value |
+|---|---|
+| **ID** | 40 |
+| **Visual ID** | `loan_shark` |
+| **Emoji** | 🦈 |
+| **Category** | PAYOUT |
+| **Rarity** | Uncommon (from Floor 2) |
+| **Hire cost** | 4× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | lends 1.5× max bet per come-out; repaid ×1.5 at the clear |
+| **Unlock Mechanism** | Clear a marker after dropping below 10% of its target. |
+| **Brief Description** | Lends you crew cash every come-out. Repaid with 50% interest when the marker clears. |
+| **Detailed Description** | On every come-out roll the Loan Shark lends you crew cash — 1.5× max bet, amplified by Hype like any crew cash. It's all borrowed: when the marker clears, the debt is repaid with 50% interest from your bankroll. Can't cover it? They take what's there and leave. Firing them collects what you owe, too. |
+| **Unlock quote** | Down to your last few chips and you still cleared it. I like a client who pays back. |
+
+### Scaling — crew who grow over the run
+
+#### 41. The Collector
+| Field | Value |
+|---|---|
+| **ID** | 41 |
+| **Visual ID** | `collector` |
+| **Emoji** | 🗃️ |
+| **Category** | WILDCARD |
+| **Rarity** | Epic (from Floor 4) |
+| **Hire cost** | 7× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | +0.01× per other fire, no cap |
+| **Unlock Mechanism** | Have your crew fire 100 times in one run. |
+| **Brief Description** | Every other crew member's fire adds +0.01× for good — on every win. |
+| **Detailed Description** | Every time another crew member fires, the Collector keeps +0.01× for good, and applies all of it to every winning payout: ×(1 + what they've collected). Copies and re-fires count. It never resets while they stay on the rail — a Collector hired early and kept is worth far more than one hired late. |
+| **Unlock quote** | A hundred fires in one night. I kept every one of them. I keep everything. |
+
+#### 42. The Apprentice
+| Field | Value |
+|---|---|
+| **ID** | 42 |
+| **Visual ID** | `apprentice` |
+| **Emoji** | 🧑‍🎓 |
+| **Category** | WILDCARD |
+| **Rarity** | Rare (from Floor 2) |
+| **Hire cost** | 5× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | graduates at 15 |
+| **Unlock Mechanism** | Keep one crew member in the same seat for a whole floor. |
+| **Brief Description** | Studies the crew member to their left. After 15 of their fires, becomes them. |
+| **Detailed Description** | The Apprentice watches the crew member to their left and counts their fires. At 15 they graduate — they permanently become a copy of that crew member, in their own seat. Change who sits on their left and the count starts again. They can learn anyone but another Apprentice. |
+| **Unlock quote** | You kept the same one in that seat for a whole floor. Loyal. Let me sit next to them and learn. |
+
+#### 43. The Streaker
+| Field | Value |
+|---|---|
+| **ID** | 43 |
+| **Visual ID** | `streaker` |
+| **Emoji** | 🏃 |
+| **Category** | WILDCARD |
+| **Rarity** | Uncommon (from Floor 2) |
+| **Hire cost** | 4× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | +0.1× per busy roll (3+ different crew), no cap |
+| **Unlock Mechanism** | Have 3 or more crew fire on 5 rolls in a row. |
+| **Brief Description** | +0.1× on wins for every roll in a row that 3+ different crew fired. |
+| **Detailed Description** | On every roll where 3 or more different crew members fire, the Streaker's streak grows by one; a quieter roll resets it. On a win they apply ×(1 + 0.1 per roll in the streak). Pairs with crew who fire every roll — a copier counts as one of the three; a re-fire of the same crew member doesn't. |
+| **Unlock quote** | Five rolls in a row and nobody sat still. Don't stop now. |
+
+#### 44. The Cannibal
+| Field | Value |
+|---|---|
+| **ID** | 44 |
+| **Visual ID** | `cannibal` |
+| **Emoji** | 🍖 |
+| **Category** | WILDCARD |
+| **Rarity** | Legendary (from Floor 6) |
+| **Hire cost** | 9× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | meals at ×1.5; saves edible (once a shooter, full strength) |
+| **Unlock Mechanism** | Discover the Graduate. |
+| **Brief Description** | At the pub, eats the crew member to their right — and carries their ability at ×1.5. |
+| **Detailed Description** | At a pub you can feed the Cannibal the crew member to their right: that crew member is gone for good, and the Cannibal carries their ability from then on — at ×1.5 Hype, crew cash and multipliers, from the Cannibal's seat. They can eat again at later pubs and keep everything. Saves (Lefty, the Floor Walker, the Lucky Charm, the Martyr) are edible too, at full strength, once per shooter. Dice crew, copiers and crew whose power is their memory are not. |
+| **Unlock quote** | You watched an apprentice become the master. I take a more… direct approach to learning. |
+
+### Rail shape — the arrangement itself scores
+
+#### 45. The Loner
+| Field | Value |
+|---|---|
+| **ID** | 45 |
+| **Visual ID** | `loner` |
+| **Emoji** | 🐺 |
+| **Category** | WILDCARD |
+| **Rarity** | Epic (from Floor 4) |
+| **Hire cost** | 7× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | ×1.5 per empty seat, no cap |
+| **Unlock Mechanism** | Clear a boss with 2 or fewer crew. |
+| **Brief Description** | ×1.5 on wins for every empty seat on your rail. |
+| **Detailed Description** | On a win the Loner applies ×1.5 for every empty seat on your active rail — the seats Board Seat and Cargo Hold add count too. The Loner with one partner and three empty seats is ×3.38; alone with four, ×5.06. Spending a pub on nobody is a strategy. |
+| **Unlock quote** | You beat a boss with almost nobody behind you. Some of us work better alone. |
+
+#### 46. The Union Rep
+| Field | Value |
+|---|---|
+| **ID** | 46 |
+| **Visual ID** | `union_rep` |
+| **Emoji** | ✊ |
+| **Category** | HYPE |
+| **Rarity** | Starter (from Floor 1) |
+| **Hire cost** | 2× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | +0.05 Hype per member sharing a type |
+| **Unlock Mechanism** | None (Starter — available from the start) |
+| **Brief Description** | +0.05 Hype every roll for each crew member who shares a type with another. |
+| **Detailed Description** | Every roll, the Union Rep adds +0.05 Hype for each crew member on the rail who shares a type (Dice, Table, Payout, Hype, Wildcard) with someone else there — a pair is +0.10, three of a kind +0.15, the Union Rep included. Small, but it never misses a roll. |
+
+#### 47. The Anchor
+| Field | Value |
+|---|---|
+| **ID** | 47 |
+| **Visual ID** | `anchor` |
+| **Emoji** | ⚓ |
+| **Category** | TABLE |
+| **Rarity** | Rare (from Floor 2) |
+| **Hire cost** | 5× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | +50% of the roll's crew cash per other fire (last seat) |
+| **Unlock Mechanism** | Have every seat fire on one roll (5 crew or more), 3 times. |
+| **Brief Description** | In the last seat: +50% of the roll's crew cash for each other crew member who fired. |
+| **Detailed Description** | The Anchor only works in your last active seat. After everyone else has fired, they add 50% of this roll's crew cash for each other crew member who fired — four others fired, they triple it. Build a rail that fires together and put the Anchor at the end. |
+| **Unlock quote** | Every seat fired at once — three times. Put me in the last one and I'll pull for all of them. |
+
+#### 48. The Palindrome
+| Field | Value |
+|---|---|
+| **ID** | 48 |
+| **Visual ID** | `palindrome` |
+| **Emoji** | 🔄 |
+| **Category** | WILDCARD |
+| **Rarity** | Epic (from Floor 4) |
+| **Hire cost** | 7× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | ×2 on wins |
+| **Unlock Mechanism** | Clear a marker with a rail whose types read the same both ways. |
+| **Brief Description** | If your rail's types read the same both ways, ×2 on wins. |
+| **Detailed Description** | Read your rail's types left to right, then right to left (an empty seat counts as its own type). If they match — Hype · Payout · Palindrome · Payout · Hype, or empty · Dice · Palindrome · Dice · empty — the Palindrome applies ×2 to every winning payout. Order is everything. |
+| **Unlock quote** | Your rail read the same both ways. So do I. |
+
+### Rule-breakers
+
+#### 49. The Ringleader
+| Field | Value |
+|---|---|
+| **ID** | 49 |
+| **Visual ID** | `ringleader` |
+| **Emoji** | 🎪 |
+| **Category** | WILDCARD |
+| **Rarity** | Legendary (from Floor 6) |
+| **Hire cost** | 9× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | forced fires ×1; on a 7-out every save fires (even spent) |
+| **Unlock Mechanism** | Discover 5 combos. |
+| **Brief Description** | On a Point Hit, every crew member fires. On a Seven Out, every save fires — even a spent one. |
+| **Detailed Description** | On a Point Hit every crew member fires, whether their trigger holds or not. On a Seven Out every save on the rail fires — even one already spent this shooter: Lefty re-rolls again, the Floor Walker refunds again. Dice crew, copiers and rail-shape crew aren't forced. The loudest seat on the rail. |
+| **Unlock quote** | Five acts discovered. Now let me put on the whole show. |
+
+#### 50. The Insomniac
+| Field | Value |
+|---|---|
+| **ID** | 50 |
+| **Visual ID** | `insomniac` |
+| **Emoji** | 🥱 |
+| **Category** | WILDCARD |
+| **Rarity** | Uncommon (from Floor 2) |
+| **Hire cost** | 4× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Unlock Mechanism** | Survive 12 rolls with one shooter. |
+| **Brief Description** | Every blank roll counts twice — for your counters, and for Sarge's clock. |
+| **Detailed Description** | The Insomniac never fires. Instead every blank roll counts twice for anything that counts rolls: the Bookkeeper, the Pressure Cooker, the Streaker — and Sarge's clock, which runs out twice as fast. Pairs with your counters; a trap in Sarge's room. |
+| **Unlock quote** | Twelve rolls and that shooter never blinked. Neither do I. |
+
+#### 51. The Martyr
+| Field | Value |
+|---|---|
+| **ID** | 51 |
+| **Visual ID** | `martyr` |
+| **Emoji** | ⚰️ |
+| **Category** | TABLE |
+| **Rarity** | Rare (from Floor 2) |
+| **Hire cost** | 5× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | neighbours +25% for good |
+| **Unlock Mechanism** | Have Lefty save 10 shooters. |
+| **Brief Description** | Stops a Seven Out by leaving the crew. Their neighbours fire 25% stronger for good. |
+| **Detailed Description** | On a Seven Out the Martyr leaves the crew to save the shooter: the roll becomes a blank, every bet stays up, and the shooter lives. The crew members on either side of them fire 25% stronger from then on, for as long as they stay on the rail. Can't stop Sarge's TIME'S UP — no save can. |
+| **Unlock quote** | Lefty keeps pulling them back from the edge. Someday someone has to stay there instead. |
+
+#### 52. The Scapegoat
+| Field | Value |
+|---|---|
+| **ID** | 52 |
+| **Visual ID** | `scapegoat` |
+| **Emoji** | 🐐 |
+| **Category** | TABLE |
+| **Rarity** | Uncommon (from Floor 2) |
+| **Hire cost** | 4× the cleared marker's max bet |
+| **Cooldown** | `none` |
+| **Numbers** | hazard pay 0.1× max bet a roll |
+| **Unlock Mechanism** | Have Mme. Le Prix charm the same crew member 3 times in one fight. |
+| **Brief Description** | Mme. Le Prix's charm always lands on them — and they're paid while charmed or blacked out. |
+| **Detailed Description** | Anything that picks a crew member picks the Scapegoat: Mme. Le Prix's charm lands on them every time, leaving the rest of your rail free. While they're charmed or blacked out (The Emissary), they're paid hazard pay — 0.1× max bet a roll. Pairs with the Bodyguard: a guarded rail, and the goat takes the hit. |
+| **Unlock quote** | She kept picking the same one. Next time, let her pick me. I'm used to it. |
+
+### The Combo Book
+
+14 entries (`crew/combos.ts`) — 11 named, 3 secret — each discovered when its signature fires on a real roll (dev runs show it, never record it): **The Feedback Loop** · **The Bank** · **Burn It Down** · **The Fall Guy** · **The Long Shift** · **The Graduate** · **The Mirror Hall** · **The Lone Wolf** · **The Glutton** · **The Circus** · **Full House** · ***Two Whales*** (secret) · ***Home-Grown*** (secret) · ***Last Rites*** (secret). Discoveries unlock crew: the Feedback Loop → the Roadie, the Graduate → the Cannibal, five discoveries → the Ringleader.

@@ -19,6 +19,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { db } from '../db/client.js';
 import { crewDefinitions, type DiscoveredCombo } from '../db/schema.js';
 import { COMBOS } from '@battlecraps/shared';
+import { RAIL_UNLOCK_THRESHOLDS } from '../lib/railUnlocks.js';
 import { requireClerkAuth } from '../lib/clerkAuth.js';
 import { resolveUserByClerkId } from '../lib/resolveUser.js';
 
@@ -42,6 +43,9 @@ const RARITY_ORDER: Record<string, number> = {
 const UNLOCK_THRESHOLDS: Record<number, number> = {
   5: 8,   // Floor Walker: 8 seven-outs across all runs
   8: 10,  // Shark: 10 point hits across all runs
+  // FB-043 Phase 8: the Understudy (Mimic fires), the Anchor (every seat fired),
+  // the Ringleader (combos discovered), the Martyr (Lefty's saves).
+  ...RAIL_UNLOCK_THRESHOLDS,
 };
 
 // ---------------------------------------------------------------------------

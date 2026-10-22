@@ -6,7 +6,8 @@
 // Mounts when unlockModalReady && unacknowledgedUnlocks.length > 0.
 // Drops in from y: -100vh via framer-motion spring, then triggers a CSS
 // screen-shake on landing. "Got It" calls acknowledgeUnlock() to drain
-// the queue one-by-one.
+// the queue one-by-one. FB-043 Phase 8: a rail crew member (31–52) plays their
+// signature entrance (CrewEntrance) first, then the card drops in.
 // =============================================================================
 
 import React, { useState, useEffect } from 'react';
@@ -14,6 +15,7 @@ import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore.js';
 import { CREW_EMOJI } from './CrewPortrait.js';
+import { CrewEntrance, ENTRANCES } from './CrewEntrance.js';
 
 // ---------------------------------------------------------------------------
 // Rarity colour palette — matches PubScreen.tsx RARITY_STYLES
@@ -47,6 +49,8 @@ export const UnlockModal: React.FC = () => {
   const fetchCrewRoster       = useGameStore((s) => s.fetchCrewRoster);
 
   const [isShaking, setIsShaking] = useState(false);
+  // FB-043 Phase 8: whose entrance has played (the card waits for it).
+  const [entered, setEntered] = useState<number | null>(null);
 
   const crewId  = unacknowledgedUnlocks[0];
   // Suppress during boss sequences — the unlock arrived late from the server and
@@ -68,6 +72,9 @@ export const UnlockModal: React.FC = () => {
   }, [crewId]);
 
   if (!visible || crewId === undefined) return null;
+  if (ENTRANCES[crewId] !== undefined && entered !== crewId) {
+    return <CrewEntrance crewId={crewId} onDone={() => setEntered(crewId)} />;
+  }
 
   const crewEntry        = crewRoster?.find((c) => c.id === crewId) ?? null;
   const emoji            = CREW_EMOJI[crewId] ?? '🎰';

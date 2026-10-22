@@ -5,7 +5,8 @@
 // evaluateUnlocks() — called fire-and-forget after every roll to check
 // whether the player has met any crew unlock conditions.
 //
-// Handles all 15 unlock conditions for original crew (IDs 1–15):
+// Handles all 15 unlock conditions for original crew (IDs 1–15), and (FB-043
+// Phase 8) the 19 for the rail crew (IDs 33–52) through lib/railUnlocks.ts:
 //   Cross-run cumulative  IDs 5, 8  (seven-out / point-hit lifetime totals)
 //   Per-run counters      IDs 2, 4, 6  (tracked in perRunUnlockCounters JSONB)
 //   Per-segment counter   ID 1  (Lefty: ≥3 seven-outs within one segment + clear it — resets at each TRANSITION)
@@ -32,6 +33,7 @@ import { db } from '../db/client.js';
 import { runs, users, type UserRow, type RunRow, type StoredCrewSlots } from '../db/schema.js';
 import { getIO } from './io.js';
 import { getCrewById } from './crewRegistry.js';
+import { evaluateRailUnlocks } from './railUnlocks.js';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -64,6 +66,8 @@ export interface NextStateSnapshot {
  *                      has NOT yet been updated by this call — that update happens here).
  * @param cascadeEvents All CascadeEvents emitted during this roll's cascade.
  * @param runId         The run's UUID (for WebSocket emission).
+ * @param prevRun       FB-043: the RunRow as it was BEFORE this roll.
+ * @param discoveredComboIds FB-043: the player's discovered combos, this roll's included.
  */
 export async function evaluateUnlocks(
   userId:        string,
@@ -73,6 +77,8 @@ export async function evaluateUnlocks(
   persistedRun:  RunRow,
   cascadeEvents: CascadeEvent[],
   runId:         string,
+  prevRun?:      RunRow,
+  discoveredComboIds: readonly string[] = [],
 ): Promise<void> {
   // FB-028: dev runs never grant unlocks (caller also skips; defense in depth).
   if (persistedRun.isDevRun) return;
@@ -146,6 +152,33 @@ export async function evaluateUnlocks(
   // Lefty (ID 1) tracks seven-outs per marker segment, not per run.
   // Reset sevenOutsThisRun at TRANSITION so the next segment starts at zero.
   // The unlock check below still uses newCounters (pre-reset) to evaluate this segment.
+  // FB-043 Phase 8: the rail crew's conditions (pure — lib/railUnlocks.ts).
+  const rail = prevRun !== undefined
+    ? evaluateRailUnlocks({
+        before: {
+          currentMarkerIndex: prevRun.currentMarkerIndex,
+          bankrollCents:      prevRun.bankrollCents,
+          crewSlots:          prevRun.crewSlots as StoredCrewSlots,
+          unlockedSlots:      prevRun.unlockedSlots,
+          bossPointHits:      prevRun.bossPointHits,
+          phase:              prevRun.phase,
+        },
+        after: {
+          status:           persistedRun.status,
+          bankrollCents:    persistedRun.bankrollCents,
+          crewSlots:        persistedRun.crewSlots as StoredCrewSlots,
+          shooterRollCount: persistedRun.shooterRollCount,
+        },
+        cleared:    nextState.currentMarkerIndex > prevRun.currentMarkerIndex,
+        finalCtx,
+        events:     cascadeEvents,
+        counters:   existingCounters.rail,
+        progress:   unlockProgress,
+        discovered: new Set(discoveredComboIds),
+      })
+    : null;
+  if (rail !== null) newCounters.rail = rail.counters;
+
   const countersToStore = nextState.status === 'TRANSITION'
     ? { ...newCounters, sevenOutsThisRun: 0 }
     : newCounters;
@@ -160,7 +193,8 @@ export async function evaluateUnlocks(
     countersToStore.hardwayWinsThisRun          !== (existingCounters.hardwayWinsThisRun ?? 0)      ||
     countersToStore.repeatingDiceStreak         !== (existingCounters.repeatingDiceStreak ?? 0)     ||
     countersToStore.repeatingDiceRef            !== (existingCounters.repeatingDiceRef ?? 0)        ||
-    (countersToStore.soloMarkersConsecutive ?? 0) !== (existingCounters.soloMarkersConsecutive ?? 0)
+    (countersToStore.soloMarkersConsecutive ?? 0) !== (existingCounters.soloMarkersConsecutive ?? 0) ||
+    JSON.stringify(countersToStore.rail ?? null) !== JSON.stringify(existingCounters.rail ?? null)
   );
   if (countersChanged) {
     await db.update(runs)
@@ -278,6 +312,12 @@ export async function evaluateUnlocks(
   const lastMarkerTarget = MARKER_TARGETS[MARKER_TARGETS.length - 1] ?? Infinity;
   if (nextState.status === 'GAME_OVER' && persistedRun.bankrollCents >= lastMarkerTarget) {
     tryUnlock(14);
+  }
+
+  // ── FB-043 Phase 8: the rail crew (IDs 33–52) ─────────────────────────────
+  if (rail !== null) {
+    Object.assign(newProgressUpdates, rail.progress);
+    for (const id of rail.unlocks) tryUnlock(id);
   }
 
   // ── 3. Persist user changes (unlocks + progress) ───────────────────────────

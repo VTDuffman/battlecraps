@@ -132,6 +132,12 @@ interface PubContext {
   byId:           Map<number, CrewDef>;
   guaranteedIds:  Set<number>;
   guaranteedCrew: CrewDef[];
+  /**
+   * Guaranteed unlocks that stay queued on the run for a later pub: all of
+   * them at a Starter-only pub; FB-043 — a rail crew member before their
+   * earliest floor (minFloor), so a late piece unlocked early still arrives late.
+   */
+  queuedIds:      number[];
   pool:           CrewDef[];
   seated:         (number | null)[];
   /** FB-043 Phase 7: the pairings the player has seen fire (pairKey). */
@@ -152,8 +158,11 @@ async function loadPubContext(run: RunRow, user: UserRow): Promise<PubContext> {
     opening ? 0 : getCrewHireCost(rarity as CrewRarity, clearedTarget);
 
   // A Starter-only pub ignores guaranteed unlocks; they stay queued on the run
-  // and appear at the next pub.
-  const guaranteedIds = new Set(starterOnly ? [] : run.guaranteedPubDraftIds);
+  // and appear at the next pub. FB-043: so does a rail crew member whose
+  // earliest floor (minFloor) is still ahead.
+  const nextFloor = Math.floor(run.currentMarkerIndex / 3) + 1;
+  const guaranteedIds = new Set(starterOnly ? [] : run.guaranteedPubDraftIds.filter((id) => isDraftableOnFloor(id, nextFloor)));
+  const queuedIds = run.guaranteedPubDraftIds.filter((id) => !guaranteedIds.has(id));
   const seated = run.crewSlots.map((s) => (s === null ? null : s.crewId));
   const occupiedIds = new Set(seated.filter((id): id is number => id !== null));
 
@@ -169,7 +178,6 @@ async function loadPubContext(run: RunRow, user: UserRow): Promise<PubContext> {
   const maxRarityTier  = getMaxRarityTier(clearedIndex);
   // FB-043: the breaking pieces arrive late — a crew member's minFloor gates
   // the pubs before the floor about to be played.
-  const nextFloor = Math.floor(run.currentMarkerIndex / 3) + 1;
   const pool = allCrew.filter(
     (c) =>
       !guaranteedIds.has(c.id) &&
@@ -182,7 +190,7 @@ async function loadPubContext(run: RunRow, user: UserRow): Promise<PubContext> {
 
   return {
     byId: new Map(allCrew.map((c) => [c.id, c])),
-    guaranteedIds, guaranteedCrew, pool, seated,
+    guaranteedIds, guaranteedCrew, queuedIds, pool, seated,
     seenPairings: new Set(user.seenPairings ?? []),
     // 3 options during F1 (clearedIndex 0–2), 2 options from F2 onwards.
     normalSize: clearedIndex <= 2 ? 3 : 2,
@@ -277,7 +285,7 @@ export async function pubDraftPlugin(app: FastifyInstance): Promise<void> {
         };
         await db
           .update(runs)
-          .set({ pubDraft: merged, guaranteedPubDraftIds: [] })
+          .set({ pubDraft: merged, guaranteedPubDraftIds: ctx.queuedIds })
           .where(eq(runs.id, runId));
         return reply.send({ draft: toResponse(ctx, merged), ...roundState(run, merged) });
       }
@@ -297,7 +305,7 @@ export async function pubDraftPlugin(app: FastifyInstance): Promise<void> {
       // save different drafts; the loser returns the winner's draft.
       const saved = await db
         .update(runs)
-        .set({ pubDraft: newDraft, guaranteedPubDraftIds: ctx.starterOnly ? run.guaranteedPubDraftIds : [] })
+        .set({ pubDraft: newDraft, guaranteedPubDraftIds: ctx.queuedIds })
         .where(and(eq(runs.id, runId), isNull(runs.pubDraft)))
         .returning({ pubDraft: runs.pubDraft });
 

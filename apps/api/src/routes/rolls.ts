@@ -1521,6 +1521,10 @@ async function rollHandler(
       persistedRun,
       events,
       runId,
+      // FB-043 Phase 8: the rail crew's conditions read the run before the roll
+      // and the Combo Book (this roll's discoveries included).
+      run,
+      [...new Set([...Object.keys(knownCombos), ...comboRoll.combos])],
     ).catch((err: unknown) => {
       request.log.error({ err }, '[unlocks] evaluation error');
     });

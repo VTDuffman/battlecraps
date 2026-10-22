@@ -31,7 +31,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable';
-import { GAUNTLET, MARKER_TARGETS, getMaxBet, isBossMarker, getBossPayoffCents } from '@battlecraps/shared';
+import { GAUNTLET, MARKER_TARGETS, getMaxBet, isBossMarker, getBossPayoffCents, getCrewTemplate } from '@battlecraps/shared';
 import { BossTableWell, hasTableTracker } from './BossTableWell.js';
 import { HowToPlayScreen } from './tutorial/HowToPlayScreen.js';
 import { FeedbackModal }   from './FeedbackModal.js';
@@ -446,6 +446,8 @@ export const TableBoard: React.FC<{ onNewRun?: () => void; onReturnToTitle?: () 
                     isTriggering={activeSlot === i}
                     barkSeq={activeSlot === i ? (activeBark?.seq ?? null) : null}
                     barkCrewId={activeSlot === i ? (activeBark?.barkCrewId ?? null) : null}
+                    leftName={i > 0 ? shortCrewName(crewSlots[i - 1]?.crewId) : null}
+                    rightName={i + 1 < unlockedSlots ? shortCrewName(crewSlots[i + 1]?.crewId) : null}
                     {...(activeSlot === i && headEvent?.chain !== undefined ? { flashMs: headEvent.chain.flashMs } : {})}
                     {...(activeSlot === i && headEvent?.chain?.kind === 'copy'
                       ? { copiedCrewIds: headEvent.chain.from.map((s) => crewSlots[s]?.crewId).filter((id): id is number => id !== undefined) }
@@ -1206,10 +1208,18 @@ const CREW_VISUAL_IDS: Record<number, string> = {
 
 function crewNameFromId(crewId: number | null): string | null {
   if (crewId === null) return null;
-  return CREW_NAMES[crewId] ?? `Crew #${crewId}`;
+  // FB-043: the rail crew (31–52) come from the shared templates.
+  return CREW_NAMES[crewId] ?? getCrewTemplate(crewId)?.name ?? `Crew #${crewId}`;
+}
+
+/** FB-043 Phase 8: the name a bark uses for a neighbour ("Lookout", "Ace McGee"). */
+function shortCrewName(crewId: number | null | undefined): string | null {
+  if (crewId == null) return null;
+  const name = crewNameFromId(crewId);
+  return name === null ? null : name.replace(/^The /, '').replace(/^"([^"]+)" /, '');
 }
 
 function crewVisualIdFromId(crewId: number | null): string | null {
   if (crewId === null) return null;
-  return CREW_VISUAL_IDS[crewId] ?? null;
+  return CREW_VISUAL_IDS[crewId] ?? getCrewTemplate(crewId)?.visualId ?? null;
 }

@@ -222,6 +222,45 @@ export interface PubRounds {
  * rolls.ts) — the Martyr leaving, the Apprentice graduating, a boost, the Loan
  * Shark collecting or leaving. `crewId` is who sat in the slot before.
  */
+/**
+ * FB-043 Phase 8: the moment barks a roll leaves on the rail, read from the
+ * crew's memory before and after (and Le Prix's charm landing):
+ *   the Collector crosses a ×0.25 step — "×1.50. Lovely."
+ *   the Streaker's streak breaks       — "…cold."
+ *   the Arsonist's stored burn lands   — "Told you."
+ *   the charm lands on the Scapegoat   — "Always me."
+ *   the charm lands on the Bodyguard   — "Hands off."
+ */
+const COLLECTOR = 41, STREAKER = 43, ARSONIST = 39, SCAPEGOAT = 52, BODYGUARD = 35;
+const memNumOf = (s: StoredCrewSlot | null | undefined, key: string): number => {
+  const v = s?.memory?.[key];
+  return typeof v === 'number' ? v : 0;
+};
+export function momentLines(before: StoredCrewSlots, after: StoredCrewSlots, charmLandedOn: number | null): RailChange[] {
+  const out: RailChange[] = [];
+  after.forEach((s, slot) => {
+    const was = before[slot];
+    if (s == null || was == null || was.crewId !== s.crewId) return;
+    if (s.crewId === COLLECTOR) {
+      const a = Math.floor(memNumOf(was, 'hundredths') / 25);
+      const b = Math.floor(memNumOf(s, 'hundredths') / 25);
+      if (b > a) out.push({ slot, kind: 'line', crewId: s.crewId, line: `"×${(1 + b * 0.25).toFixed(2)}. Lovely."` });
+    }
+    if (s.crewId === STREAKER && memNumOf(was, 'streak') > 0 && memNumOf(s, 'streak') === 0) {
+      out.push({ slot, kind: 'line', crewId: s.crewId, line: '"…cold."' });
+    }
+    if (s.crewId === ARSONIST && memNumOf(was, 'burn') > 0 && memNumOf(s, 'burn') === 0) {
+      out.push({ slot, kind: 'line', crewId: s.crewId, line: '"Told you."' });
+    }
+  });
+  if (charmLandedOn !== null) {
+    const id = after[charmLandedOn]?.crewId;
+    if (id === SCAPEGOAT) out.push({ slot: charmLandedOn, kind: 'line', crewId: id, line: '"Always me."' });
+    if (id === BODYGUARD) out.push({ slot: charmLandedOn, kind: 'line', crewId: id, line: '"Hands off."' });
+  }
+  return out;
+}
+
 /** FB-043 Phase 7: a combo this roll matched (mirrors the API's roll payload). */
 export interface RollCombo {
   id:    string;
@@ -246,7 +285,13 @@ export interface ComboBookEntry {
 
 export interface RailChange {
   slot:         number;
-  kind:         'left' | 'became' | 'boosted' | 'collected';
+  /**
+   * FB-043 Phase 8: 'line' — a moment bark the client derives (see momentLines);
+   * 'hired' — the hire flourish as a rail crew member lands on their seat.
+   */
+  kind:         'left' | 'became' | 'boosted' | 'collected' | 'line' | 'hired';
+  /** 'line': what they say. */
+  line?:        string;
   crewId:       number;
   toCrewId?:    number;
   boostPct?:    number;
@@ -745,6 +790,9 @@ export interface GameState {
   /** FB-043 Phase 7: the Combo Book (from GET /crew-roster); null until fetched / after a discovery. */
   comboBook: ComboBookEntry[] | null;
 
+  /** FB-043 Phase 8: a signature entrance replaying from the Dev Panel. */
+  entrancePreview: { crewId: number; key: number } | null;
+
   /** FB-043: the rail's changes now playing (RailMoments); key re-fires them. */
   railMoment: { changes: RailChange[]; key: number } | null;
 
@@ -1227,6 +1275,9 @@ export interface GameActions {
    */
   feedCannibal(slot: number): Promise<number>;
 
+  /** FB-043 Phase 8: Dev Panel — play a crew member's signature entrance (null stops it). */
+  previewEntrance(crewId: number | null): void;
+
   /** Clear the hype flash after the animation completes. */
   clearHypeFlash(): void;
 
@@ -1539,6 +1590,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
   railMoment:            null,
   comboMoment:           null,
   comboBook:             null,
+  entrancePreview:       null,
   unlockModalReady:      false,
   victoryShown:            false,
   victoryComplete:         false,
@@ -2435,8 +2487,18 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
     const rollCrew  = p.crewSlots ?? null;
     const holdRail  = rollCrew !== null && pendingCascadeQueue.length > 0;
     const railNow   = rollCrew !== null && !holdRail;
-    const changes   = p.railChanges ?? [];
     const combos    = p.combos ?? [];
+    // FB-043 Phase 8: the moment barks (memory before → after; the charm landing).
+    const charmLandedOn = p.charmedCrewSlot !== undefined && p.charmedCrewSlot !== oldCharmedSlot ? p.charmedCrewSlot : null;
+    const changes   = [
+      ...(p.railChanges ?? []),
+      ...(rollCrew !== null ? momentLines(get().crewSlots, rollCrew, charmLandedOn) : []),
+    ];
+    // A known combo plays its name instead of its chain's barks.
+    const knownCombo = combos.some((c) => !c.first);
+    const flushed = knownCombo
+      ? pendingCascadeQueue.map((e) => (e.chain !== undefined && e.chain.chainSize >= 2 ? { ...e, chain: { ...e.chain, bark: false } } : e))
+      : pendingCascadeQueue;
     // A first discovery changes the book — refetch it next time it's opened.
     const bookStale = combos.some((c) => c.first);
 
@@ -2625,7 +2687,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       _popsKey:             hasPops ? _popsKey + 1 : _popsKey,
       // Flush buffered cascade events at the reveal moment — portrait
       // animations must not fire before the player has seen the dice result.
-      cascadeQueue:         pendingCascadeQueue,
+      cascadeQueue:         flushed,
       pendingCascadeQueue:  [],
       // Track personal best optimistically so the GameOverScreen can show it
       // immediately without waiting for the next page load.
@@ -3067,6 +3129,9 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
     };
 
     const newUnlockedSlots = data.unlockedSlots ?? get().unlockedSlots;
+    const hireMoment: GameState['railMoment'] = crewId !== null && slotIndex !== undefined && crewId >= 31 && crewId <= 52
+      ? { changes: [{ slot: slotIndex, kind: 'hired', crewId }], key: Date.now() }
+      : null;
     set((state) => ({
       bankroll:      data.bankroll,
       shooters:      data.shooters,
@@ -3077,6 +3142,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       crewSlots:     data.crewSlots,
       bossPointHits: data.bossPointHits,
       unlockedSlots: newUnlockedSlots,
+      // FB-043 Phase 8: the hire flourish — plays on the rail once the table shows.
+      railMoment:    hireMoment ?? state.railMoment,
       // Rebuild slotIds if unlockedSlots changed (slot unlock comp received)
       slotIds: newUnlockedSlots !== state.unlockedSlots
         ? buildSlotIds(newUnlockedSlots)
@@ -3260,6 +3327,10 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       bankroll:    data.bankrollCents,
       pubRoundSeq: st.pubRoundSeq + 1,
     }));
+  },
+
+  previewEntrance(crewId: number | null) {
+    set({ entrancePreview: crewId === null ? null : { crewId, key: Date.now() } });
   },
 
   async feedCannibal(slot: number) {

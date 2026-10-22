@@ -229,7 +229,7 @@ Today's system (`apps/api/src/lib/unlocks.ts`, FB-012): cross-run totals, per-ru
 | 51 | Martyr | Have Lefty save **10** shooters | Cross-run total |
 | 52 | Scapegoat | The same crew member charmed **3** times in one Le Prix fight | Run event |
 
-Each shows **progress** in the roster where it's a count (existing `unlockProgress` / `unlockThreshold`). The FB-041 rule stands: a run's first pub is Starter-only; guaranteed unlocks queue for the next pub.
+Each shows **progress** in the roster where it's a count (existing `unlockProgress` / `unlockThreshold`). The FB-041 rule stands: a run's first pub is Starter-only; guaranteed unlocks queue for the next pub. **And (Phase 8) a rail crew member unlocked before their earliest floor stays queued until it** — late pieces arrive late even when unlocked early. Implemented in `apps/api/src/lib/railUnlocks.ts`.
 
 ## 11. Signature entrances (the unlock moment)
 

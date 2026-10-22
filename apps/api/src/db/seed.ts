@@ -219,6 +219,26 @@ const UNLOCK_QUOTES: Record<number, string> = {
   13: 'The best part about this game is the power of freindship! We all win together!',
   14: 'I know a pro when I see one. Well done, I\'ll see you out there next time.',
   15: 'Why do I only get lucky when there\'s no one else around to see it? Shenanigans!',
+  // ── FB-043 rail crew (Phase 8) — the unlockable 19 (the Wingman, Hype Man and Union Rep are Starters) ──
+  33: 'That loop you just ran? I can play it twice. Put me on the end of the line.',
+  34: 'I\'ve watched that Mimic work for weeks. Copying the last act is easy — I copy the next one.',
+  35: 'She went for your crew and missed every time. I can make that permanent.',
+  36: 'Everybody always forgets the one in the middle. Sit me between two of your best and see who gets forgotten.',
+  37: 'Four times the Hype and nowhere to spend it? I know a guy. I AM the guy.',
+  38: 'All that loose change on one roll. Give it to me and I\'ll make it something that multiplies.',
+  39: 'You were on fire when it went out. Next time, let me keep the flame.',
+  40: 'Down to your last few chips and you still cleared it. I like a client who pays back.',
+  41: 'A hundred fires in one night. I kept every one of them. I keep everything.',
+  42: 'You kept the same one in that seat for a whole floor. Loyal. Let me sit next to them and learn.',
+  43: 'Five rolls in a row and nobody sat still. Don\'t stop now.',
+  44: 'You watched an apprentice become the master. I take a more… direct approach to learning.',
+  45: 'You beat a boss with almost nobody behind you. Some of us work better alone.',
+  47: 'Every seat fired at once — three times. Put me in the last one and I\'ll pull for all of them.',
+  48: 'Your rail read the same both ways. So do I.',
+  49: 'Five acts discovered. Now let me put on the whole show.',
+  50: 'Twelve rolls and that shooter never blinked. Neither do I.',
+  51: 'Lefty keeps pulling them back from the edge. Someday someone has to stay there instead.',
+  52: 'She kept picking the same one. Next time, let her pick me. I\'m used to it.',
 };
 
 // ---------------------------------------------------------------------------

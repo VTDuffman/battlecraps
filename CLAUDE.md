@@ -64,6 +64,7 @@ apps/api/src/                 # Fastify backend
   lib/resolveUser.ts          # Resolves Clerk JWT → DB user row (shared across routes)
   lib/rng.ts                  # Crypto RNG with rejection sampling (no modulo bias)
   lib/unlocks.ts              # evaluateUnlocks() — all 15 unlock conditions, emits unlocks:granted
+  lib/railUnlocks.ts          # FB-043: the rail crew's 19 unlock conditions (pure; called by evaluateUnlocks)
 
 apps/web/src/                 # React SPA
   store/useGameStore.ts       # Zustand: all game state + socket listeners + cascade queue
@@ -216,7 +217,7 @@ docs/manifests/       # manifest-instruction-prompt.md, implemented/ (FB-009, FB
 
 The taper and Hype changes shipped together as Release 2. Validated: reach Floor 4 ~40% (was ~12%); finish from Floor 5 mixed 63% / cash 44% (was 71% / 72%); whole run 16–20% (was 6–7%). Mixed crews are the intended best build; pure hype isn't a balance target. Baselines: `scripts/sim/baselines/pre-fb-041/` and `post-fb-041/`.
 
-**Active development:** FB-043 Crew Synergies — Phases 1–7 done locally (the Combo Book — 14 combos, NEW LINK, seen pairings named at the pub; the rail engine, the 22 crew + 3 parked survival Legendaries, the Phase 3 sim + sign-off, Buy Another Round, the synergy card, all 22 seeded, the chain on the rail — sparks, link notes, copied faces, memory badges — the rail's moments and the Cannibal's pub feed); **not pushed until all 9 phases are done** (manifest: `docs/manifests/fb-043-crew-synergies-manifest.md`).
+**Active development:** FB-043 Crew Synergies — Phases 1–8 done locally (the 19 unlock conditions, signature entrances, neighbour-named and moment barks; the Combo Book — 14 combos, NEW LINK, seen pairings named at the pub; the rail engine, the 22 crew + 3 parked survival Legendaries, the Phase 3 sim + sign-off, Buy Another Round, the synergy card, all 22 seeded, the chain on the rail — sparks, link notes, copied faces, memory badges — the rail's moments and the Cannibal's pub feed); **not pushed until all 9 phases are done** (manifest: `docs/manifests/fb-043-crew-synergies-manifest.md`).
 
 **Open defects:** KI-079 (`settleTurn` float rounding can lose $1 on large bets). KI-085 (the Mimic stuck after copying a once-per-shooter save) and KI-086 (Mimic + Floor Walker double refund) were found and fixed during FB-043. All other entries in `docs/testing/known-issues.md` are closed. KI-074–078 were found and fixed in the 2026-10-13 documentation audit (PR #26). KI-013/KI-014 (mobile text size) were fixed 2026-05-21 via an ad hoc font-size sweep.
 

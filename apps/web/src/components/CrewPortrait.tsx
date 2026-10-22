@@ -40,6 +40,9 @@ interface CrewPortraitProps {
    *  (swell, two beats, sink back); onAnimationEnd fires when it finishes. */
   charmHeld?:     boolean;
   onAnimationEnd: () => void;
+  /** FB-043 Phase 8: the neighbours' short names, for the barks that name them. */
+  leftName?:      string | null;
+  rightName?:     string | null;
   /** FB-043: this fire's flash length (deeper chain links run quicker). */
   flashMs?:       number;
   /** FB-043: a copy — the faces of the crew whose ability this fire ran. */
@@ -226,8 +229,22 @@ const BARK_LINES: Record<number, string> = {
   52: '"Baa."',                   // The Scapegoat
 };
 
-function getBark(crewId: number | null, crewName: string | null): string {
+/**
+ * FB-043 Phase 8: barks that name who they reacted to ({left} / {right} = that
+ * neighbour's short name). With nobody there, the plain line from BARK_LINES.
+ */
+const BARK_TEMPLATES: Record<number, string> = {
+  31: '"Got you, {left}!"',             // The Wingman
+  32: '"{left}\'s paying! MAKE NOISE!"', // The Hype Man
+  33: '"One more time, {left}!"',       // The Roadie
+  34: '"I know {right}\'s lines."',     // The Understudy
+};
+
+function getBark(crewId: number | null, crewName: string | null, left?: string | null, right?: string | null): string {
   if (crewId !== null) {
+    const tpl = BARK_TEMPLATES[crewId];
+    const needs = tpl?.includes('{left}') ? left : tpl?.includes('{right}') ? right : null;
+    if (tpl !== undefined && needs) return tpl.replace('{left}', needs).replace('{right}', needs);
     const line = BARK_LINES[crewId];
     if (line !== undefined) return line;
   }
@@ -316,6 +333,8 @@ export const CrewPortrait: React.FC<CrewPortraitProps> = ({
   barkCrewId,
   charmHeld = false,
   onAnimationEnd,
+  leftName,
+  rightName,
   flashMs,
   copiedCrewIds,
   memory,
@@ -488,7 +507,8 @@ export const CrewPortrait: React.FC<CrewPortraitProps> = ({
               pointer-events-none z-20
             "
           >
-            {getBark(barkCrewId ?? crewId, crewName)}
+            {/* A copy (the Mimic) borrows the copied crew's line, unnamed. */}
+            {barkCrewId != null ? getBark(barkCrewId, crewName) : getBark(crewId, crewName, leftName, rightName)}
           </motion.div>
         )}
       </AnimatePresence>

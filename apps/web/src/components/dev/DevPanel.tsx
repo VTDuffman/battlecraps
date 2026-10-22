@@ -21,6 +21,8 @@ import {
   type TransitionType,
 } from '@battlecraps/shared';
 import { useGameStore, selectIsCascading, type DevRunPayload } from '../../store/useGameStore.js';
+import { ENTRANCES, playHireFlourish } from '../CrewEntrance.js';
+import { CREW_EMOJI } from '../CrewPortrait.js';
 import { BossCounterControl, DevRow, devInputCls, devSelectCls } from './BossCounterControl.js';
 
 const API_BASE = (import.meta.env['VITE_API_URL'] as string | undefined) ?? '';
@@ -99,6 +101,9 @@ const DevPanel: React.FC = () => {
   const [previewBoss,     setPreviewBoss]     = useState(BOSS_MARKERS[0] ?? 2);
   const [previewFloor,    setPreviewFloor]    = useState(2);
   const [previewUnlocks,  setPreviewUnlocks]  = useState<number[]>([1, 13]);
+  // FB-043 Phase 8: the rail crew's signature entrances.
+  const [previewCrew,     setPreviewCrew]     = useState<number>(31);
+  const previewEntrance = useGameStore((s) => s.previewEntrance);
   const [unlockDraft,     setUnlockDraft]     = useState<number[]>([]);
   const [queueCinematic,  setQueueCinematic]  = useState(false);
   const [confirmAccount,  setConfirmAccount]  = useState<'tutorial' | 'pending' | 'unlocks' | 'combosAll' | 'pairsAll' | 'combosReset' | null>(null);
@@ -426,6 +431,20 @@ const DevPanel: React.FC = () => {
                     <button type="button" disabled={locked} className={smallBtn} onClick={() => preview('VICTORY', GAUNTLET.length - 1, previewUnlocks)}>Victory sequence</button>
                     <button type="button" disabled={locked} className={smallBtn} onClick={() => preview('TITLE', 0)}>Title screen</button>
                     <button type="button" disabled={locked} className={smallBtn} onClick={() => { setOpen(false); previewPinkSlip(); }}>Pink Slip (PIP)</button>
+                  </div>
+                  {/* FB-043 Phase 8: the 22 rail crew's signature entrances */}
+                  <DevRow label="Crew entrance">
+                    <select className={devSelectCls} value={previewCrew} onChange={(e) => setPreviewCrew(Number(e.target.value))}>
+                      {Object.keys(ENTRANCES).map(Number).map((id) => (
+                        <option key={id} value={id}>
+                          {CREW_EMOJI[id] ?? ''} {crewRoster?.find((c) => c.id === id)?.name ?? `#${id}`}{(ENTRANCES[id]?.ms ?? 0) >= 4000 ? ' (Legendary · full-length)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </DevRow>
+                  <div className="flex flex-wrap gap-1">
+                    <button type="button" disabled={locked} className={smallBtn} onClick={() => { setOpen(false); previewEntrance(previewCrew); }}>Entrance</button>
+                    <button type="button" disabled={locked} className={smallBtn} onClick={() => playHireFlourish(previewCrew)}>Hire flourish sound</button>
                   </div>
                   <details className="text-[11px]">
                     <summary className="cursor-pointer text-white/70">Unlock recap crew ({previewUnlocks.length})</summary>

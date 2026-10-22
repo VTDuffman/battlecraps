@@ -1527,6 +1527,69 @@ function playComboStampSting(ctx: AudioContext, dest: AudioNode, first: boolean)
   }
 }
 
+// ── FB-043 Phase 8: the rail crew's signature entrances ──────────────────────
+
+/** A pitched sweep (osc type, from → to Hz) with a short attack and a decay. */
+function sweep(ctx: AudioContext, dest: AudioNode, type: OscillatorType, from: number, to: number, start: number, dur: number, peak: number): void {
+  const osc = ctx.createOscillator();
+  osc.type = type;
+  osc.frequency.setValueAtTime(from, start);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), start + dur);
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0001, start);
+  env.gain.exponentialRampToValueAtTime(peak, start + Math.min(0.04, dur / 4));
+  env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  osc.connect(env);
+  env.connect(dest);
+  osc.start(start);
+  osc.stop(start + dur + 0.05);
+}
+
+/** The Ringleader: a snare drumroll swelling into a cymbal. */
+function playDrumrollSting(ctx: AudioContext, dest: AudioNode): void {
+  const t0 = ctx.currentTime + 0.01;
+  for (let i = 0; i < 26; i++) {
+    seaNoise(ctx, dest, t0 + i * 0.055, 0.05, { type: 'bandpass', from: 1800, to: 1500, q: 1.2 }, 0.03 + i * 0.004, 0.002);
+  }
+  seaNoise(ctx, dest, t0 + 1.45, 1.1, { type: 'highpass', from: 5000, to: 3000 }, 0.2, 0.005);
+}
+
+/** The Loner: a long rising-then-falling howl. */
+function playHowlSting(ctx: AudioContext, dest: AudioNode): void {
+  const t0 = ctx.currentTime + 0.01;
+  sweep(ctx, dest, 'sine', 380, 720, t0, 0.5, 0.08);
+  sweep(ctx, dest, 'sine', 720, 300, t0 + 0.5, 1.0, 0.07);
+  sweep(ctx, dest, 'triangle', 760, 600, t0 + 0.05, 1.3, 0.02);
+}
+
+/** The Roadie: an amp's feedback squeal, then a power chord thump. */
+function playFeedbackSquealSting(ctx: AudioContext, dest: AudioNode): void {
+  const t0 = ctx.currentTime + 0.01;
+  sweep(ctx, dest, 'sawtooth', 1400, 2600, t0, 0.45, 0.025);
+  [110, 165, 220].forEach((f) => sweep(ctx, dest, 'sawtooth', f, f * 0.98, t0 + 0.45, 0.6, 0.05));
+}
+
+/** The Arsonist: a match struck, then the whoomph of it catching. */
+function playMatchStrikeSting(ctx: AudioContext, dest: AudioNode): void {
+  const t0 = ctx.currentTime + 0.01;
+  seaNoise(ctx, dest, t0, 0.12, { type: 'bandpass', from: 3000, to: 1800, q: 2 }, 0.16, 0.003);
+  seaNoise(ctx, dest, t0 + 0.18, 0.5, { type: 'lowpass', from: 300, to: 1600 }, 0.14, 0.05);
+}
+
+/** The Cannibal: one big bite. */
+function playBiteSting(ctx: AudioContext, dest: AudioNode): void {
+  const t0 = ctx.currentTime + 0.01;
+  seaNoise(ctx, dest, t0, 0.09, { type: 'bandpass', from: 900, to: 400, q: 1.5 }, 0.3, 0.002);
+  seaNoise(ctx, dest, t0 + 0.1, 0.18, { type: 'bandpass', from: 600, to: 250, q: 1 }, 0.18, 0.004);
+  sweep(ctx, dest, 'sine', 140, 60, t0, 0.2, 0.15);
+}
+
+/** The Streaker: a blur going past. */
+function playWhooshSting(ctx: AudioContext, dest: AudioNode): void {
+  const t0 = ctx.currentTime + 0.01;
+  seaNoise(ctx, dest, t0, 0.5, { type: 'bandpass', from: 400, to: 3200, q: 0.8 }, 0.16, 0.18);
+}
+
 /** FB-042: the trapped crew member knocks on the glass — two muffled taps. */
 function playGlassKnockSting(ctx: AudioContext, dest: AudioNode): void {
   const t0 = ctx.currentTime + 0.01;
@@ -1713,6 +1776,16 @@ export function playRoundPour(): void {
 export function playChainLink(step: number, kind: string, fresh = false): void {
   playStandalone((ctx, dest) => playChainLinkSting(ctx, dest, step, kind, fresh));
 }
+
+/** FB-043 Phase 8: the rail crew's entrance stings. */
+export function playDrumroll(): void { playStandalone(playDrumrollSting); }
+export function playHowl(): void { playStandalone(playHowlSting); }
+export function playFeedbackSqueal(): void { playStandalone(playFeedbackSquealSting); }
+export function playMatchStrike(): void { playStandalone(playMatchStrikeSting); }
+export function playBite(): void { playStandalone(playBiteSting); }
+export function playWhoosh(): void { playStandalone(playWhooshSting); }
+/** The crowd cheer, on its own (the Hype Man's mic). */
+export function playCrowdCheer(): void { playStandalone(playCheer); }
 
 /** FB-043 Phase 7: a combo on the rail — first time (the full chord) or known. */
 export function playComboStamp(first: boolean): void {

@@ -8,6 +8,9 @@
 //   the Apprentice graduates — 🎓 bursts, the new face lands: "I'm you now."
 //   a Martyr's neighbours  — +25% floats up off each of them
 //   the Loan Shark collects — 🦈 "Pay up." −$X  (can't pay: "We're done here.")
+//   FB-043 Phase 8: a moment bark (the Collector's milestone, the Streaker
+//   going cold…), and the hire flourish — a rail crew member's prop + sound as
+//   they land on their seat (waits for the marker intro / floor reveal to end)
 //
 // Sits inside the crew rail's `relative` box like ChainSparks; reads seat
 // positions from the `[data-slot-index]` wrappers. Never takes input.
@@ -19,6 +22,7 @@ import { LOAN_SHARK_ID, MARTYR_ID } from '@battlecraps/shared';
 import { useGameStore, type RailChange } from '../store/useGameStore.js';
 import { CREW_EMOJI } from './CrewPortrait.js';
 import { playBellToll, playPromotionDing, playRegisterKaChing } from '../hooks/useCrowdAudio.js';
+import { HIRE_FLOURISH, playHireFlourish } from './CrewEntrance.js';
 
 const HOLD_MS = 2200;
 
@@ -49,6 +53,12 @@ function describe(c: RailChange): Omit<Shown, 'key' | 'x' | 'y'> {
     const face = c.toCrewId !== undefined ? (CREW_EMOJI[c.toCrewId] ?? '🎓') : '🎓';
     return { icon: face, line: '"I\'m you now."', note: 'GRADUATED', tone: '#7dd3fc', rise: false };
   }
+  if (c.kind === 'hired') {
+    return { icon: HIRE_FLOURISH[c.crewId]?.glyph ?? '✨', line: null, note: null, tone: '#fde68a', rise: true };
+  }
+  if (c.kind === 'line') {
+    return { icon: '', line: c.line ?? null, note: null, tone: '#fde68a', rise: false };
+  }
   if (c.kind === 'boosted') {
     return { icon: '', line: null, note: `+${c.boostPct ?? 0}%`, tone: '#4ade80', rise: true };
   }
@@ -57,11 +67,16 @@ function describe(c: RailChange): Omit<Shown, 'key' | 'x' | 'y'> {
 
 export const RailMoments: React.FC = () => {
   const moment  = useGameStore((s) => s.railMoment);
+  // A hire lands while the next marker's cinematics play — wait them out.
+  const busy    = useGameStore((s) => s.activeTransition !== null);
+  const played  = useRef<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<Shown[]>([]);
 
   useLayoutEffect(() => {
-    if (moment === null) return;
+    if (moment === null || played.current === moment.key) return;
+    if (busy && moment.changes.some((c) => c.kind === 'hired')) return;
+    played.current = moment.key;
     const root = rootRef.current;
     const host = root?.parentElement;
     if (!root || !host) return;
@@ -75,12 +90,14 @@ export const RailMoments: React.FC = () => {
     });
     setShown(items);
     // One sound for the moment, the biggest change first.
-    if (moment.changes.some((c) => c.kind === 'left' && c.crewId === MARTYR_ID)) playBellToll();
+    const hire = moment.changes.find((c) => c.kind === 'hired');
+    if (hire !== undefined) playHireFlourish(hire.crewId);
+    else if (moment.changes.some((c) => c.kind === 'left' && c.crewId === MARTYR_ID)) playBellToll();
     else if (moment.changes.some((c) => c.kind === 'became')) playPromotionDing();
     else if (moment.changes.some((c) => c.crewId === LOAN_SHARK_ID)) playRegisterKaChing();
     const t = setTimeout(() => setShown([]), HOLD_MS);
     return () => clearTimeout(t);
-  }, [moment?.key]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [moment?.key, busy]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div ref={rootRef} className="pointer-events-none absolute inset-0 z-[62] overflow-visible" aria-live="polite">

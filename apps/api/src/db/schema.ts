@@ -495,6 +495,8 @@ export const runs = pgTable(
         repeatingDiceRef:         number;
         repeatingDiceStreak:      number;
         soloMarkersConsecutive?:  number;
+        /** FB-043 Phase 8: the rail crew's unlock counters (lib/railUnlocks.ts). */
+        rail?:                    import('../lib/railUnlocks.js').RailUnlockCounters;
       }>()
       .notNull()
       .default({ naturalsThisRun: 0, hardwayWinBitsThisRun: 0, hardwayWinsThisRun: 0, consecutivePairedStreak: 0, sevenOutsThisRun: 0, repeatingDiceRef: 0, repeatingDiceStreak: 0 }),

@@ -1,7 +1,7 @@
 # Implementation Manifest: FB-043 Crew Synergies — "The Rail Is the Game"
 
 **Design doc:** `docs/design/fb-043-crew-synergies-design.md`
-**Status:** Phases 1–7 done locally (2026-10-21).
+**Status:** Phases 1–8 done locally (2026-10-22).
 
 **Rules:**
 - **Local only:** commit each phase locally; **nothing is pushed until Phase 9 is done and Mike signs off on the whole feature**.
@@ -172,6 +172,17 @@
 1. The 19 unlock conditions (`unlocks.ts`, with progress) incl. combo-discovery unlocks.
 2. Signature entrances for the 22 (shared kit; the two Legendaries full-length) + the hire flourish.
 3. Fire + moment barks (neighbour names).
+
+--- Implemented locally (2026-10-22):
+- **The 19 unlock conditions** — `apps/api/src/lib/railUnlocks.ts` (`evaluateRailUnlocks`, pure): exactly design §10. evaluateUnlocks() calls it with the run before the roll and the player's Combo Book (this roll's discoveries included); its per-run state is `perRunUnlockCounters.rail` (fires, busy streak, centre flanks, below-10% this marker, the floor's seats, Le Prix's charm counts per fight). Cross-run counts in `unlockProgress`; the roster shows progress for the Understudy (25 Mimic fires), the Anchor (3), the Ringleader (5 combos — progress[49] = combos discovered), the Martyr (10 Lefty saves). Notes: a "centre seat" is the middle one of an odd rail, either inner seat of an even one; a "Le Prix charm" is counted once per come-out; the Palindrome needs 2+ crew (an empty rail reads both ways trivially); the final win counts as a clear. Dev runs never unlock (unchanged).
+- **Guaranteed unlocks wait for their floor** (`pubDraft.ts` `queuedIds`): a rail crew member unlocked before their `minFloor` stays queued on the run until a pub where they're draftable — the Graduate can unlock the Cannibal on Floor 3, but they arrive on Floor 6. Classic crew unchanged.
+- **Signature entrances** — `components/CrewEntrance.tsx`: the kit (a timeline of elements — the portrait, props, text, empty portraits — arriving and leaving on cue; stage dim / spotlight / shake / flash; sound cues) and the 22 entrances as data, per design §11 (~2.5 s; the Cannibal and the Ringleader ~5 s; the Palindrome's plays forwards then exactly backwards). `UnlockModal` plays it before the card. New stings: drumroll, howl, feedback squeal, match strike, bite, whoosh, and the crowd cheer on its own. **Hire flourish:** hiring a rail crew member puts a `hired` rail moment on their seat (their prop + sound, ~1 s), held until the next marker's cinematics end. **Dev Panel → Preview → Crew entrance** (any of the 22) + the flourish's sound.
+- **Barks:** the neighbour-named fire barks (the Wingman "Got you, {left}!", the Hype Man "{left}'s paying! MAKE NOISE!", the Roadie "One more time, {left}!", the Understudy "I know {right}'s lines."; the plain line when nobody's there; a Mimic copy keeps the copied line unnamed). Moment barks derived on the client from the crew's memory before/after and the charm landing (`momentLines`): the Collector's ×0.25 steps "×1.50. Lovely.", the Streaker "…cold.", the Arsonist "Told you.", the Scapegoat "Always me.", the Bodyguard "Hands off." — played with the rail's moments. **A known combo plays its name instead of its chain's barks** (Phase 7's leftover). The Loan Shark / Apprentice / Martyr / Cannibal moment lines were already in (Phase 6).
+- **Copy:** the 19 unlock quotes (`seed.ts`). **Fixed:** the rail's crew-name table stopped at 30 — every rail crew member's tooltip header read "Crew #31"…; names / visual ids now fall back to the shared templates.
+- **Still not done:** COMBO DISCOVERED's "the chain's portraits light in turn" (a shine sweeps the rail) — Phase 9 if wanted.
+- **Tests:** API 218 → 232 (`railUnlocks.test.ts`: every condition, pure; end to end — the Feedback Loop unlocks the Roadie, 4.0× Hype the Fence and never on a dev run, a too-early unlock stays queued). Shared 667.
+- **Proof:** golden master byte-identical, seeded economy sim byte-identical, typecheck + build clean.
+---
 
 🛑 **Gate:** Dev Panel previews of every entrance; unlock a few for real.
 

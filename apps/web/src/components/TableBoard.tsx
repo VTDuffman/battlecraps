@@ -57,6 +57,7 @@ import { DiceZone }      from './DiceZone.js';
 import { CrewPortrait }  from './CrewPortrait.js';
 import { ChainSparks }   from './ChainSparks.js';
 import { RailMoments }   from './RailMoments.js';
+import { ComboStamp }    from './ComboStamp.js';
 import { RollLog }       from './RollLog.js';
 import { useCrowdAudio }       from '../hooks/useCrowdAudio.js';
 import { useFloorMusic }       from '../hooks/useFloorMusic.js';
@@ -470,6 +471,8 @@ export const TableBoard: React.FC<{ onNewRun?: () => void; onReturnToTitle?: () 
         <ChainSparks />
         {/* FB-043: the rail's moments — the Martyr leaving, a graduation, a collection */}
         <RailMoments />
+        {/* FB-043 Phase 7: COMBO DISCOVERED / a known combo's name */}
+        <ComboStamp />
         {/* FB-039: static over the dark rail */}
         {crewDark && (
           <div className="animate-signal-static pointer-events-none absolute inset-0 flex items-center justify-center rounded" style={{

@@ -6,7 +6,9 @@
 // Hype set off the Wingman, the Roadie re-fired Holly, the Understudy ran the
 // Shark's ability, the Fence cashed out Holly's Hype — a spark arcs from that
 // seat to this one, the source rings, and a link note plays (climbing with each
-// link). From the second link on, a CHAIN ×N tag rides the spark.
+// link). From the second link on, a CHAIN ×N tag rides the spark. FB-043
+// Phase 7: the first time this player sees a pairing fire, the spark carries
+// NEW LINK (and a brighter note) — from now on the pub names that partner.
 //
 // Sits inside the crew rail's `relative` box; reads seat positions from the
 // `[data-slot-index]` wrappers. Never takes input, never moves the portraits.
@@ -33,6 +35,8 @@ interface Spark {
   step:  number;
   to:    Pt;
   from:  Pt[];
+  /** A pairing the player hasn't seen before (NEW LINK). */
+  fresh: boolean;
 }
 
 /** Points along a quadratic arc from a to b, bowed upward. */
@@ -76,8 +80,9 @@ export const ChainSparks: React.FC = () => {
     const to = seat(head.slotIndex, 16);
     const from = link.from.map((s) => seat(s, 0)).filter((p): p is Pt => p !== null);
     if (to === null || from.length === 0) { setSpark(null); return; }
-    setSpark({ seq: head.seq, kind: link.kind, step: link.step, to, from });
-    playChainLink(link.step, link.kind);
+    const fresh = head.newLink === true;
+    setSpark({ seq: head.seq, kind: link.kind, step: link.step, to, from, fresh });
+    playChainLink(link.step, link.kind, fresh);
   // One spark per event; the head's identity is its seq.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [head?.seq]);
@@ -133,21 +138,31 @@ export const ChainSparks: React.FC = () => {
           <motion.circle
             cx={spark.to.x} cy={spark.to.y} fill={colour}
             initial={{ r: 0, opacity: 0 }}
-            animate={{ r: [0, 14, 20], opacity: [0, 0.55, 0] }}
+            animate={spark.fresh ? { r: [0, 20, 30], opacity: [0, 0.7, 0] } : { r: [0, 14, 20], opacity: [0, 0.55, 0] }}
             transition={{ duration: 0.4, delay: travel, ease: 'easeOut' }}
           />
         </svg>
       )}
-      {spark && spark.step >= 2 && (
+      {/* The tags ride below the lifted portrait (the bark owns the space above). */}
+      {spark && (spark.fresh || spark.step >= 2) && (
         <motion.div
           key={`tag-${spark.seq}`}
-          className="absolute -translate-x-1/2 whitespace-nowrap font-pixel text-r-9 font-bold tracking-wider"
-          style={{ left: spark.to.x, top: spark.to.y + 26, color: colour, textShadow: `0 0 6px ${colour}, 0 1px 0 #000` }}
+          className="absolute -translate-x-1/2 flex flex-col items-center gap-0.5 whitespace-nowrap font-pixel font-bold tracking-wider"
+          style={{ left: spark.to.x, top: spark.to.y + 26 }}
           initial={{ opacity: 0, y: 6, scale: 0.8 }}
           animate={{ opacity: [0, 1, 1, 0], y: [6, 0, 0, -6], scale: 1 }}
-          transition={{ duration: 0.9, delay: travel, times: [0, 0.2, 0.75, 1] }}
+          transition={{ duration: spark.fresh ? 1.4 : 0.9, delay: travel, times: [0, 0.15, 0.8, 1] }}
         >
-          CHAIN ×{spark.step + 1}
+          {spark.fresh && (
+            <span className="px-1 rounded-sm text-r-9 text-stone-900" style={{ background: '#fde68a', boxShadow: '0 0 8px #fde68a' }}>
+              NEW LINK
+            </span>
+          )}
+          {spark.step >= 2 && (
+            <span className="text-r-9" style={{ color: colour, textShadow: `0 0 6px ${colour}, 0 1px 0 #000` }}>
+              CHAIN ×{spark.step + 1}
+            </span>
+          )}
         </motion.div>
       )}
     </div>

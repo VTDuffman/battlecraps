@@ -102,9 +102,20 @@ interface CrewCardProps {
   isSelected: boolean;
   canAfford:  boolean;
   onClick:    () => void;
+  /** FB-043 Phase 7: partners the player has seen fire with this card (names + seat). */
+  known:      { name: string; seat: PubDraftEntry['knownWith'][number]['seat'] }[];
 }
 
-const CrewCard: React.FC<CrewCardProps> = ({ crew, isSelected, canAfford, onClick }) => {
+/** FB-043 Phase 7: where to seat the card, in pub words. */
+const SEAT_WORDS: Record<NonNullable<PubDraftEntry['knownWith'][number]['seat']>, { long: string; short: string }> = {
+  'right-of': { long: 'SEAT TO THEIR RIGHT', short: 'RIGHT' },
+  'left-of':  { long: 'SEAT TO THEIR LEFT',  short: 'LEFT' },
+  beside:     { long: 'SEAT NEXT TO THEM',   short: 'NEXT TO' },
+  after:      { long: 'SEAT AFTER THEM',     short: 'AFTER' },
+  before:     { long: 'SEAT BEFORE THEM',    short: 'BEFORE' },
+};
+
+const CrewCard: React.FC<CrewCardProps> = ({ crew, isSelected, canAfford, onClick, known }) => {
   const cat     = CATEGORY_STYLES[crew.abilityCategory] ?? CATEGORY_STYLES['WILDCARD']!;
   const portrait = CATEGORY_PORTRAIT_BG[crew.abilityCategory] ?? 'bg-stone-700/40 border-stone-600/50';
   const rarity  = RARITY_STYLES[crew.rarity] ?? RARITY_STYLES['Common']!;
@@ -171,8 +182,16 @@ const CrewCard: React.FC<CrewCardProps> = ({ crew, isSelected, canAfford, onClic
       <div className="font-mono text-r-10 text-amber-300/60 leading-tight flex-1">
         {crew.briefDescription ?? '???'}
       </div>
-      {/* FB-043: no WORKS WITH names yet — working out the partner is the fun.
-          Phase 7 shows them only for pairings the player has seen fire. */}
+      {/* FB-043 Phase 7: WORKS WITH — named only for pairings the player has seen
+          fire on their own rail (the ★ SYNERGY frame alone is the tease). */}
+      {known.length > 0 && (
+        <div className={['font-pixel text-r-8 leading-snug', crew.isSynergy ? 'text-yellow-300' : 'text-amber-300/70'].join(' ')}>
+          WORKS WITH:{' '}
+          {known.length === 1 && known[0]
+            ? <>{known[0].name}{known[0].seat !== null ? <> · {SEAT_WORDS[known[0].seat].long}</> : null}</>
+            : known.map((k) => (k.seat !== null ? `${k.name} (${SEAT_WORDS[k.seat].short})` : k.name)).join(' · ')}
+        </div>
+      )}
 
       {/* Cost */}
       <div
@@ -595,6 +614,10 @@ export const PubScreen: React.FC = () => {
                     isSelected={selectedCrew?.id === crew.id}
                     canAfford={bankroll >= crew.hireCostCents}
                     onClick={() => handleCrewClick(crew)}
+                    known={crew.knownWith.map((k) => ({
+                      name: (crewNameMap[k.id] ?? `#${k.id}`).replace(/^The /, '').toUpperCase(),
+                      seat: k.seat,
+                    }))}
                   />
                 </div>
               </motion.div>

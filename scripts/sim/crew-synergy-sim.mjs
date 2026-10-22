@@ -219,7 +219,7 @@ function playMarker(m, st) {
       if (e.crewId === 45 && e.g.mults.some((x) => x >= 3.375 - 1e-9)) hit(S, 'lonewolf', m);
       if (e.crewId === 44 && memList(crewBefore[e.slotIndex]?.memory, 'eaten').length >= 2) hit(S, 'glutton', m);
       if (e.crewId === 47 && st.crew.filter(Boolean).length >= 5) hit(S, 'fullhouse', m);
-      if (e.crewId === 29 && ticks === 2 && ctx.pointPhaseBlankStreak === 3) hit(S, 'longshift', m);
+      if (e.crewId === 29 && ticks === 2) hit(S, 'longshift', m);   // matches shared detectCombos (2026-10-21)
       if (e.crewId === 52 && e.signal === 'HAZARD_PAY' && charm) hazard++;
       if (e.crewId === 51) S.martyrSaves++;
       if (e.forced && SAVE_IDS.has(e.crewId) && ctx.rollResult === 'SEVEN_OUT' && fc.rollResult !== 'SEVEN_OUT') hit(S, 'ringsave', m);

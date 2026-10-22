@@ -1494,15 +1494,37 @@ function playRoundPourSting(ctx: AudioContext, dest: AudioNode): void {
  * rings a coin; a forced fire (the Ringleader) lands with a low thump.
  */
 const CHAIN_LINK_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51, 1567.98];
-function playChainLinkSting(ctx: AudioContext, dest: AudioNode, step: number, kind: string): void {
+function playChainLinkSting(ctx: AudioContext, dest: AudioNode, step: number, kind: string, fresh = false): void {
   const t0   = ctx.currentTime + 0.01;
   const freq = CHAIN_LINK_SCALE[Math.min(Math.max(step, 1), CHAIN_LINK_SCALE.length) - 1] ?? 523.25;
-  pluckHarpString(ctx, dest, freq, t0, 0.07);
+  // FB-043 Phase 7: a NEW LINK rings louder, with the fifth above.
+  pluckHarpString(ctx, dest, freq, t0, fresh ? 0.1 : 0.07);
+  if (fresh) {
+    pluckHarpString(ctx, dest, freq * 1.5, t0 + 0.07, 0.05);
+    strikeBell(ctx, dest, freq * 3, t0 + 0.09, 0.018, 0.5);
+  }
   strikeBell(ctx, dest, freq * 2, t0, 0.012, 0.25);
   if (kind === 'echo')   pluckHarpString(ctx, dest, freq, t0 + 0.11, 0.03);
   if (kind === 'copy')   strikeBell(ctx, dest, freq * 4, t0 + 0.04, 0.008, 0.3);
   if (kind === 'feed')   strikeBell(ctx, dest, 2637, t0 + 0.05, 0.014, 0.2);
   if (kind === 'forced') seaNoise(ctx, dest, t0, 0.08, { type: 'lowpass', from: 400, to: 120 }, 0.12, 0.003);
+}
+
+/**
+ * FB-043 Phase 7: COMBO DISCOVERED — the link run resolving into a chord: a
+ * quick rising arpeggio, then the major chord rung together, a bell on top.
+ * A known combo gets the short version (the chord alone, quieter).
+ */
+function playComboStampSting(ctx: AudioContext, dest: AudioNode, first: boolean): void {
+  const t0 = ctx.currentTime + 0.01;
+  const chord = [523.25, 659.25, 783.99, 1046.5];
+  if (first) {
+    chord.forEach((f, i) => pluckHarpString(ctx, dest, f, t0 + i * 0.06, 0.06));
+    chord.forEach((f) => pluckHarpString(ctx, dest, f, t0 + 0.3, 0.07));
+    strikeBell(ctx, dest, 2093, t0 + 0.32, 0.03, 1.2);
+  } else {
+    chord.forEach((f) => pluckHarpString(ctx, dest, f, t0, 0.035));
+  }
 }
 
 /** FB-042: the trapped crew member knocks on the glass — two muffled taps. */
@@ -1688,8 +1710,13 @@ export function playRoundPour(): void {
 }
 
 /** FB-043: one link of the chain on the rail (step 1, 2, … climbs the scale). */
-export function playChainLink(step: number, kind: string): void {
-  playStandalone((ctx, dest) => playChainLinkSting(ctx, dest, step, kind));
+export function playChainLink(step: number, kind: string, fresh = false): void {
+  playStandalone((ctx, dest) => playChainLinkSting(ctx, dest, step, kind, fresh));
+}
+
+/** FB-043 Phase 7: a combo on the rail — first time (the full chord) or known. */
+export function playComboStamp(first: boolean): void {
+  playStandalone((ctx, dest) => playComboStampSting(ctx, dest, first));
 }
 
 /** FB-042: a crew member settles under Le Prix's glass. */

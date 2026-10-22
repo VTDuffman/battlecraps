@@ -392,6 +392,7 @@ export const DEV_SCENARIOS: readonly DevScenario[] = [
     // its 3 runs a roll.
     name:          'Rail — Understudy · Shark · Middle Child · Holly · Roadie',
     markerIndex:   13,
+    point:         6,   // the Shark fires on a Point Hit: 🎲 DEV 3+3
     crew:          [34, 8, 36, 11, 33],
     unlockedSlots: 5,
     ignoreUnlocks: true,
@@ -405,6 +406,7 @@ export const DEV_SCENARIOS: readonly DevScenario[] = [
     name:          'Rail — The Feedback Loop (Lookout · Wingman · Hype Man · Wingman)',
     markerIndex:   3,
     crew:          [16, 31, 32, 31],
+    unlockedSlots: 4,   // marker 3 defaults to 3 seats — the second Wingman needs the 4th
     bankrollCents: 20_000,
   },
   {
@@ -564,6 +566,66 @@ export const DEV_SCENARIOS: readonly DevScenario[] = [
     point:         6,
     bossCounter:   4,
     crew:          [50, 28],
+    ignoreUnlocks: true,
+  },
+  // ── FB-043 Phase 7 — the Combo Book: one preset per combo the others miss ──
+  // (Found elsewhere: the Feedback Loop, the Bank, the Fall Guy — Le Prix vs the
+  // Scapegoat, 3 rolls — the Long Shift — Insomniac + counters, 3 blanks — the
+  // Graduate, the Mirror Hall — the copier rail, a Point Hit — the Lone Wolf,
+  // the Glutton.) Dev runs show COMBO DISCOVERED but never record it.
+  {
+    // The Arsonist has ×2.00 stored (badge): win any roll and it lands.
+    name:          'Combo — Burn It Down (×2.00 stored)',
+    markerIndex:   13,
+    crew:          [11, 39],
+    crewMemory:    [null, { burn: 200 }],
+    ignoreUnlocks: true,
+  },
+  {
+    // Hit point 6 with 🎲 DEV 3+3: the Doorman, Even Keel, Contrarian and
+    // Grinder all miss their own triggers — the Ringleader forces all four.
+    name:          'Combo — The Circus (Ringleader + four)',
+    markerIndex:   15,
+    point:         6,
+    crew:          [49, 24, 23, 30, 25],
+    unlockedSlots: 5,
+    ignoreUnlocks: true,
+  },
+  {
+    // Five crew, the Anchor last: hit the point and the Anchor pays for everyone.
+    name:          'Combo — Full House (five crew, Anchor last)',
+    markerIndex:   13,
+    point:         6,
+    crew:          [11, 8, 9, 6, 47],
+    unlockedSlots: 5,
+    ignoreUnlocks: true,
+  },
+  {
+    // Secret: the Apprentice is one Whale fire from becoming a second Whale.
+    // Hit the point (🎲 DEV 3+3).
+    name:          'Combo — secret: Two Whales',
+    markerIndex:   13,
+    point:         6,
+    crew:          [9, 42],
+    crewMemory:    [null, { of: 9, count: 14 }],
+    ignoreUnlocks: true,
+  },
+  {
+    // Secret: Lookout · Palindrome · Ace — Dice · ◆ · Dice, all Starters. Any win.
+    name:          'Combo — secret: Home-Grown',
+    markerIndex:   13,
+    crew:          [16, 48, 17],
+    unlockedSlots: 3,
+    ignoreUnlocks: true,
+  },
+  {
+    // Secret: the Foreman's room, your last shooter, point 6 up. Seven out
+    // (🎲 DEV 3+4): the Martyr saves the last one.
+    name:          'Combo — secret: Last Rites',
+    markerIndex:   2,
+    point:         6,
+    shooters:      1,
+    crew:          [8, 51, 11],
     ignoreUnlocks: true,
   },
 ];

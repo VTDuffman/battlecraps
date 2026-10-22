@@ -17,7 +17,8 @@
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { db } from '../db/client.js';
-import { crewDefinitions } from '../db/schema.js';
+import { crewDefinitions, type DiscoveredCombo } from '../db/schema.js';
+import { COMBOS } from '@battlecraps/shared';
 import { requireClerkAuth } from '../lib/clerkAuth.js';
 import { resolveUserByClerkId } from '../lib/resolveUser.js';
 
@@ -61,6 +62,24 @@ export interface CrewRosterEntry {
   isAvailable:         boolean;
   unlockProgress:      number | null;
   unlockThreshold:     number | null;
+}
+
+/**
+ * FB-043 Phase 7: one Combo Book entry, as this player may see it. Before it's
+ * discovered only the riddle is sent (a secret hides its name too) — the
+ * pieces and what it does never reach the client until it's found.
+ */
+export interface ComboBookEntry {
+  id:          string;
+  secret:      boolean;
+  name:        string | null;
+  riddle:      string;
+  discovered:  boolean;
+  what:        string | null;
+  pieces:      number[] | null;
+  at:          string | null;
+  markerIndex: number | null;
+  bestCents:   number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -121,7 +140,25 @@ export async function crewRosterPlugin(app: FastifyInstance): Promise<void> {
         return a.id - b.id;
       });
 
-      return reply.send({ roster });
+      // ── 4. FB-043 Phase 7: the Combo Book ──────────────────────────────────
+      const found = (user.discoveredCombos ?? {}) as Record<string, DiscoveredCombo>;
+      const combos: ComboBookEntry[] = COMBOS.map((c) => {
+        const d = found[c.id];
+        return {
+          id:          c.id,
+          secret:      c.secret,
+          name:        c.secret && d === undefined ? null : c.name,
+          riddle:      c.riddle,
+          discovered:  d !== undefined,
+          what:        d !== undefined ? c.what : null,
+          pieces:      d !== undefined ? [...c.pieces] : null,
+          at:          d?.at ?? null,
+          markerIndex: d?.markerIndex ?? null,
+          bestCents:   d?.bestCents ?? null,
+        };
+      });
+
+      return reply.send({ roster, combos });
     },
   );
 }

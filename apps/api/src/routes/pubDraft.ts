@@ -44,6 +44,7 @@ import { runs, crewDefinitions, type RunRow, type StoredPubDraft, type UserRow }
 import {
   GAUNTLET, getCrewHireCost, getMinBet, getRoundPriceCents, isOpeningPub, isStarterOnlyPub,
   isDraftableOnFloor, pickSynergyCard, worksWithSeated, PARKED_IDS, type CrewRarity,
+  pairKey, seatHint, type SeatHint,
 } from '@battlecraps/shared';
 import { requireClerkAuth } from '../lib/clerkAuth.js';
 import { resolveUserByClerkId } from '../lib/resolveUser.js';
@@ -66,8 +67,13 @@ export interface PubDraftEntry {
   isGuaranteed:        boolean;
   /** FB-043: the draft's synergy card. */
   isSynergy:           boolean;
-  /** FB-043: the seated crew this card works with (crew IDs) — the WORKS WITH hint. */
+  /** FB-043: the seated crew this card works with (crew IDs). */
   worksWith:           number[];
+  /**
+   * FB-043 Phase 7: the part of worksWith the player has already seen fire on
+   * their own rail — the only partners the pub names — with where to seat the card.
+   */
+  knownWith:           { id: number; seat: SeatHint | null }[];
 }
 
 /** The pub's Buy Another Round state, sent with every draft. */
@@ -128,6 +134,8 @@ interface PubContext {
   guaranteedCrew: CrewDef[];
   pool:           CrewDef[];
   seated:         (number | null)[];
+  /** FB-043 Phase 7: the pairings the player has seen fire (pairKey). */
+  seenPairings:   Set<string>;
   normalSize:     number;
   starterOnly:    boolean;
   hireCostOf:     (rarity: string) => number;
@@ -175,6 +183,7 @@ async function loadPubContext(run: RunRow, user: UserRow): Promise<PubContext> {
   return {
     byId: new Map(allCrew.map((c) => [c.id, c])),
     guaranteedIds, guaranteedCrew, pool, seated,
+    seenPairings: new Set(user.seenPairings ?? []),
     // 3 options during F1 (clearedIndex 0–2), 2 options from F2 onwards.
     normalSize: clearedIndex <= 2 ? 3 : 2,
     starterOnly, hireCostOf,
@@ -210,6 +219,9 @@ function toResponse(ctx: PubContext, saved: StoredPubDraft): PubDraftEntry[] {
       isGuaranteed: saved.guaranteedIds.includes(c.id),
       isSynergy:    saved.synergyId === c.id,
       worksWith:    worksWithSeated(c.id, ctx.seated),
+      knownWith:    worksWithSeated(c.id, ctx.seated)
+        .filter((id) => ctx.seenPairings.has(pairKey(c.id, id)))
+        .map((id) => ({ id, seat: seatHint(c.id, id) })),
     }));
 }
 
@@ -361,7 +373,7 @@ export async function pubDraftPlugin(app: FastifyInstance): Promise<void> {
 function toDraftEntry(
   c: CrewDef,
   hireCostCents: number,
-): Omit<PubDraftEntry, 'isGuaranteed' | 'isSynergy' | 'worksWith'> {
+): Omit<PubDraftEntry, 'isGuaranteed' | 'isSynergy' | 'worksWith' | 'knownWith'> {
   return {
     id:                  c.id,
     name:                c.name,

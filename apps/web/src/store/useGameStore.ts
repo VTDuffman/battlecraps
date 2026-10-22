@@ -202,8 +202,10 @@ export interface PubDraftEntry {
   isGuaranteed:        boolean;
   /** FB-043: the draft's synergy card — works with someone on the rail. */
   isSynergy:           boolean;
-  /** FB-043: the seated crew this card works with (crew IDs) — the WORKS WITH hint. */
+  /** FB-043: the seated crew this card works with (crew IDs). */
   worksWith:           number[];
+  /** FB-043 Phase 7: the partners the player has seen fire with this card — the only ones named. */
+  knownWith:           { id: number; seat: 'right-of' | 'left-of' | 'beside' | 'after' | 'before' | null }[];
 }
 
 /** FB-043: Buy Another Round state for the current pub visit. */
@@ -220,6 +222,28 @@ export interface PubRounds {
  * rolls.ts) — the Martyr leaving, the Apprentice graduating, a boost, the Loan
  * Shark collecting or leaving. `crewId` is who sat in the slot before.
  */
+/** FB-043 Phase 7: a combo this roll matched (mirrors the API's roll payload). */
+export interface RollCombo {
+  id:    string;
+  /** Not yet discovered by this player — COMBO DISCOVERED (else the name flashes). */
+  first: boolean;
+}
+
+/** FB-043 Phase 7: one Combo Book entry (mirrors ComboBookEntry in crewRoster.ts). */
+export interface ComboBookEntry {
+  id:          string;
+  secret:      boolean;
+  /** Null for an undiscovered secret. */
+  name:        string | null;
+  riddle:      string;
+  discovered:  boolean;
+  what:        string | null;
+  pieces:      number[] | null;
+  at:          string | null;
+  markerIndex: number | null;
+  bestCents:   number | null;
+}
+
 export interface RailChange {
   slot:         number;
   kind:         'left' | 'became' | 'boosted' | 'collected';
@@ -286,6 +310,8 @@ interface TurnSettledPayload {
   crewSlots?:              StoredCrewSlots;
   /** FB-043: what happened to the rail after this roll. */
   railChanges?:            RailChange[];
+  /** FB-043 Phase 7: the combos this roll matched. */
+  combos?:                 RollCombo[];
   /**
    * Index of the crew slot currently enchanted by Mme. Le Prix.
    * Present only during a DISABLE_CREW boss fight (mid-fight updates).
@@ -711,7 +737,13 @@ export interface GameState {
    * cascade still animates (a Martyr's seat empties after their flash, not
    * before). Applied by dequeueEvent when the queue drains.
    */
-  heldRail: { crewSlots: StoredCrewSlots; changes: RailChange[] } | null;
+  heldRail: { crewSlots: StoredCrewSlots; changes: RailChange[]; combos: RollCombo[] } | null;
+
+  /** FB-043 Phase 7: the combos now showing on the rail (ComboStamp); key re-fires them. */
+  comboMoment: { combos: RollCombo[]; key: number } | null;
+
+  /** FB-043 Phase 7: the Combo Book (from GET /crew-roster); null until fetched / after a discovery. */
+  comboBook: ComboBookEntry[] | null;
 
   /** FB-043: the rail's changes now playing (RailMoments); key re-fires them. */
   railMoment: { changes: RailChange[]; key: number } | null;
@@ -1505,6 +1537,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
   pubRoundSeq:           0,
   heldRail:              null,
   railMoment:            null,
+  comboMoment:           null,
+  comboBook:             null,
   unlockModalReady:      false,
   victoryShown:            false,
   victoryComplete:         false,
@@ -1573,6 +1607,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       cascadeQueue:              [],
       heldRail:                  null,
       railMoment:                null,
+      comboMoment:               null,
       pendingTransition:         false,
       chipRainDone:              false,
       celebrationSnapshot:       null,
@@ -1907,6 +1942,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       cascadeQueue:              [],
       heldRail:                  null,
       railMoment:                null,
+      comboMoment:               null,
       pendingTransition:         false,
       chipRainDone:              false,
       celebrationSnapshot:       null,
@@ -2065,6 +2101,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
           payoutBreakdown: { passLine: number; odds: number; hardways: number };
           mechanicFreeze:  null;
           railChanges?:    RailChange[];
+          combos?:         RollCombo[];
         };
       };
 
@@ -2095,6 +2132,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
         highestMarkerReached:    data.run.highestMarkerReached ?? 0,
         ...(data.run.crewSlots   !== undefined && { crewSlots:   data.run.crewSlots   }),
         ...(data.roll.railChanges !== undefined && { railChanges: data.roll.railChanges }),
+        ...(data.roll.combos      !== undefined && { combos:      data.roll.combos      }),
       };
       set({ pendingSettlement: settlement });
       get().applyPendingSettlement();
@@ -2144,6 +2182,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
         crewSlots: held.crewSlots,
         heldRail:  null,
         ...(held.changes.length > 0 ? { railMoment: { changes: held.changes, key: Date.now() } } : {}),
+        ...(held.combos.length > 0 ? { comboMoment: { combos: held.combos, key: Date.now() } } : {}),
       });
     }
     const { cascadeQueue, chipRainDone, pendingTransition } = get();
@@ -2397,6 +2436,9 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
     const holdRail  = rollCrew !== null && pendingCascadeQueue.length > 0;
     const railNow   = rollCrew !== null && !holdRail;
     const changes   = p.railChanges ?? [];
+    const combos    = p.combos ?? [];
+    // A first discovery changes the book — refetch it next time it's opened.
+    const bookStale = combos.some((c) => c.first);
 
     // ── FB-032: boss defeat cinematic — hold GAME_OVER while it plays ────────
     // A run-ending roll (not the final-marker victory) at a boss that defines a
@@ -2552,8 +2594,10 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
         ? { cents: p.exceptionalBonusCents ?? 0, key: (oldExceptionalBonus?.key ?? 0) + 1 }
         : oldExceptionalBonus,
       crewSlots:             railNow ? rollCrew : newCrewSlots,
-      heldRail:              holdRail ? { crewSlots: rollCrew, changes } : null,
+      heldRail:              holdRail ? { crewSlots: rollCrew, changes, combos } : null,
       ...(railNow && changes.length > 0 ? { railMoment: { changes, key: Date.now() } } : {}),
+      ...(railNow && combos.length > 0 ? { comboMoment: { combos, key: Date.now() } } : {}),
+      ...(bookStale ? { comboBook: null } : {}),
       // FB-032: The Foreman's Cut. On the paying-off roll the register keeps the
       // final total (≥ Payoff) through the PAID IN FULL stamp.
       bossProgressCents:     p.bossCut ? p.bossCut.total : 0,
@@ -2850,6 +2894,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
           convergence?: ConvergenceFacts;
           bossCut?: BossCut;
           railChanges?: RailChange[];
+          combos?: RollCombo[];
         };
       };
 
@@ -2890,6 +2935,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
           ...(data.roll.convergence !== undefined && { convergence: data.roll.convergence }),
           ...(data.run.crewSlots   !== undefined && { crewSlots:   data.run.crewSlots   }),
           ...(data.roll.railChanges !== undefined && { railChanges: data.roll.railChanges }),
+          ...(data.roll.combos      !== undefined && { combos:      data.roll.combos      }),
         };
         set({ pendingSettlement: autoSettlement });
         get().applyPendingSettlement();
@@ -2936,6 +2982,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
         // FB-043: the crew as saved (cooldowns, memory, who left) and what changed.
         ...(data.run.crewSlots        !== undefined && { crewSlots:       data.run.crewSlots         }),
         ...(data.roll.railChanges     !== undefined && { railChanges:     data.roll.railChanges      }),
+        ...(data.roll.combos          !== undefined && { combos:          data.roll.combos           }),
       };
 
       const isLeftySave = settlement.originalDice !== undefined;
@@ -3129,7 +3176,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
 
   async fetchCrewRoster() {
     // No-op if already fetched or a fetch is in progress (crewRoster !== null).
-    if (get().crewRoster !== null) return;
+    // FB-043 Phase 7: the Combo Book comes with it; a discovery clears it to refetch.
+    if (get().crewRoster !== null && get().comboBook !== null) return;
 
     const token = await get().getToken?.();
     if (!token) return;
@@ -3139,8 +3187,8 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) return;
-      const data = (await res.json()) as { roster: CrewRosterEntry[] };
-      set({ crewRoster: data.roster });
+      const data = (await res.json()) as { roster: CrewRosterEntry[]; combos?: ComboBookEntry[] };
+      set({ crewRoster: data.roster, comboBook: data.combos ?? [] });
     } catch {
       // Fetch failure is non-fatal — PubScreen shows an error state instead.
     }

@@ -84,6 +84,22 @@ export interface StoredCrewSlot {
  * Always exactly 5 elements matching the 5 physical slots.
  */
 /** Saved Pub draft: crew offered at this Pub visit, in display order. */
+/** FB-043 Phase 7: one Combo Book entry the player has found. */
+export interface DiscoveredCombo {
+  /** ISO time of the discovery. */
+  at:          string;
+  runId:       string;
+  markerIndex: number;
+  /** The biggest single-roll win this combo has produced, in cents. */
+  bestCents:   number;
+}
+
+/** FB-043 Phase 7: per-run progress toward multi-roll combo signatures. */
+export interface ComboProgress {
+  /** The Fall Guy: hazard pays in the Le Prix fight at `marker`. */
+  fallGuy?: { marker: number; hazard: number };
+}
+
 export interface StoredPubDraft {
   crewIds:       number[];
   /** Subset of crewIds that were guaranteed (newly unlocked this run). */
@@ -225,6 +241,25 @@ export const users = pgTable(
      */
     highestMarkerReached: integer('highest_marker_reached').notNull().default(0),
 
+    /**
+     * FB-043 Phase 7: the Combo Book — combos this player has discovered, by
+     * combo id (shared COMBOS): when, on which run and marker, and the biggest
+     * roll it has produced. Permanent, across runs; never written by dev runs.
+     *
+     * Migration: 0012_fb043_combo_book.sql (+ server.ts startup block)
+     */
+    discoveredCombos: jsonb('discovered_combos')
+      .$type<Record<string, DiscoveredCombo>>()
+      .notNull()
+      .default({}),
+
+    /**
+     * FB-043 Phase 7: the pairings this player has seen fire on their own rail
+     * (shared pairKey — "11-31"). The pub names a card's partners only for
+     * these; the first fire of a new one shows NEW LINK. Never written by dev runs.
+     */
+    seenPairings: text('seen_pairings').array().notNull().default(sql`'{}'::text[]`),
+
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -303,6 +338,13 @@ export const runs = pgTable(
      * NULL outside his fight.
      */
     convergenceState: jsonb('convergence_state').$type<{ clock: number; charm: number; rating: number; tide: number } | null>(),
+
+    /**
+     * FB-043 Phase 7: combo signatures that count across rolls — the Fall Guy's
+     * hazard pays in the current Le Prix fight ({ fallGuy: { marker, hazard } }).
+     * NULL until one starts counting.
+     */
+    comboProgress: jsonb('combo_progress').$type<ComboProgress | null>(),
 
     // ── Shooter lives ──────────────────────────────────────────────────────
 

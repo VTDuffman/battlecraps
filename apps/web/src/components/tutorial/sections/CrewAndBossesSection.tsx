@@ -4,6 +4,9 @@
 //
 // Card gallery showing recruited crew and bosses.
 // - Crew: fetches GET /crew-roster; shows locked crew as redacted
+// - FB-043 Phase 7: the Combo Book (from the same response) — undiscovered
+//   entries show only a riddle (a secret hides its name), discovered ones
+//   their pieces, what they do, where you found them and your best roll
 // - Bosses: reads from GAUNTLET config; blurred until player has reached that floor
 //
 // currentMarkerIndex from store gates boss reveal:
@@ -14,7 +17,7 @@
 import React, { useEffect } from 'react';
 import { GAUNTLET }                from '@battlecraps/shared';
 import { useGameStore }            from '../../../store/useGameStore.js';
-import type { CrewRosterEntry, GameState } from '../../../store/useGameStore.js';
+import type { CrewRosterEntry, ComboBookEntry, GameState } from '../../../store/useGameStore.js';
 import { CREW_EMOJI }              from '../../CrewPortrait.js';
 import { getCompForBossMarker }    from '../../CompCard.js';
 import { getFloorTheme }           from '../../../lib/floorThemes.js';
@@ -111,6 +114,57 @@ const CrewCard: React.FC<{ crew: CrewRosterEntry }> = ({ crew }) => {
           {crew.briefDescription}
         </p>
       )}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Combo card (FB-043 Phase 7)
+// ---------------------------------------------------------------------------
+
+const comboWhere = (markerIndex: number): string =>
+  `Floor ${Math.floor(markerIndex / 3) + 1} · Marker ${markerIndex + 1}`;
+
+const ComboCard: React.FC<{ combo: ComboBookEntry; available: (id: number) => boolean }> = ({ combo, available }) => {
+  if (!combo.discovered) {
+    return (
+      <div className="border border-white/10 rounded p-3 bg-white/[0.02] space-y-1">
+        <div className="flex items-center gap-2">
+          <span className="text-xl grayscale opacity-50">{combo.secret ? '❔' : '🔒'}</span>
+          <span className="font-pixel text-r-12 text-white/50">{combo.name ?? '???'}</span>
+          {combo.secret && (
+            <span className="ml-auto font-pixel text-r-7 px-1 py-0.5 rounded bg-fuchsia-950/60 text-fuchsia-300/80">SECRET</span>
+          )}
+        </div>
+        <p className="font-mono text-r-12 text-white/40 italic leading-relaxed">“{combo.riddle}”</p>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded p-3 space-y-1.5 border border-amber-500/40 bg-amber-950/20">
+      <div className="flex items-start gap-2">
+        <span className="text-xl flex-none">★</span>
+        <div className="flex-1 min-w-0">
+          <span className="font-pixel text-r-12 text-amber-200">{combo.name}</span>
+          <div className="flex items-center gap-1 mt-0.5 flex-wrap">
+            {(combo.pieces ?? []).map((id) => (
+              <span key={id} className="text-lg leading-none" title={available(id) ? undefined : 'Not unlocked yet'}>
+                {available(id) ? (CREW_EMOJI[id] ?? '🎲') : '🔒'}
+              </span>
+            ))}
+            {combo.secret && (
+              <span className="font-pixel text-r-7 px-1 py-0.5 rounded bg-fuchsia-950/60 text-fuchsia-300/80">SECRET</span>
+            )}
+          </div>
+        </div>
+      </div>
+      {combo.what && <p className="font-mono text-r-12 text-white/70 leading-relaxed">{combo.what}</p>}
+      <div className="flex justify-between gap-2 font-mono text-r-11 text-amber-300/60">
+        <span>{combo.markerIndex !== null ? `Found on ${comboWhere(combo.markerIndex)}` : 'Found'}</span>
+        {combo.bestCents !== null && combo.bestCents > 0 && (
+          <span>Best roll ${Math.round(combo.bestCents / 100).toLocaleString('en-US')}</span>
+        )}
+      </div>
     </div>
   );
 };
@@ -222,6 +276,7 @@ const SectionHeader: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
 export const CrewAndBossesSection: React.FC = () => {
   const crewRoster           = useGameStore((s: GameState) => s.crewRoster);
+  const comboBook            = useGameStore((s: GameState) => s.comboBook);
   const fetchCrewRoster      = useGameStore((s) => s.fetchCrewRoster);
   const currentMarkerIndex   = useGameStore((s: GameState) => s.currentMarkerIndex);
   const highestMarkerReached = useGameStore((s: GameState) => s.highestMarkerReached);
@@ -240,6 +295,9 @@ export const CrewAndBossesSection: React.FC = () => {
   // Split roster into starter and unlocked-gated groups
   const starter  = (crewRoster ?? []).filter((c: CrewRosterEntry) => c.rarity === 'Starter');
   const advanced = (crewRoster ?? []).filter((c: CrewRosterEntry) => c.rarity !== 'Starter');
+  // FB-043 Phase 7: the Combo Book — a piece you haven't unlocked stays redacted.
+  const availableIds = new Set((crewRoster ?? []).filter((c) => c.isAvailable).map((c) => c.id));
+  const discoveredCount = (comboBook ?? []).filter((c) => c.discovered).length;
 
   return (
     <div className="space-y-1 pb-4">
@@ -288,6 +346,22 @@ export const CrewAndBossesSection: React.FC = () => {
           <div className="space-y-2">
             {starter.map((crew: CrewRosterEntry) => (
               <CrewCard key={crew.id} crew={crew} />
+            ))}
+          </div>
+        </>
+      )}
+
+      {/* ── FB-043 Phase 7: the Combo Book ─────────────────────────────────── */}
+      {comboBook !== null && comboBook.length > 0 && (
+        <>
+          <SectionHeader>Combos · {discoveredCount} / {comboBook.length} discovered</SectionHeader>
+          <p className="font-mono text-r-14 text-white/40 py-2">
+            Some crew play off each other. Seat the right ones side by side and the
+            rail does something new — find a combo on a real roll to fill in its page.
+          </p>
+          <div className="space-y-2">
+            {comboBook.map((combo) => (
+              <ComboCard key={combo.id} combo={combo} available={(id) => availableIds.has(id)} />
             ))}
           </div>
         </>

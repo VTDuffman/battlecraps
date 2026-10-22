@@ -73,6 +73,41 @@ export function worksWith(a: number, b: number): boolean {
   return feedsOn(a, b) || feedsOn(b, a);
 }
 
+/**
+ * Where a crew member sits relative to the crew member they feed on (FB-043
+ * Phase 7 — the pub's "WORKS WITH: HOLLY · SEAT TO THEIR RIGHT"). Absent: anywhere.
+ */
+const SEAT_OF: Readonly<Record<number, SeatHint>> = {
+  [WINGMAN_ID]:      'right-of',   // reacts to the crew on their left
+  [HYPE_MAN_ID]:     'right-of',
+  [ROADIE_ID]:       'right-of',   // re-fires their left
+  [APPRENTICE_ID]:   'right-of',   // studies their left
+  [UNDERSTUDY_ID]:   'left-of',    // copies their right
+  [CANNIBAL_ID]:     'left-of',    // eats their right
+  [MIDDLE_CHILD_ID]: 'beside',
+  [MIMIC_CREW_ID]:   'after',      // copies whoever fired before them
+  [FENCE_ID]:        'after',      // cashes the Hype made before them
+  [ALCHEMIST_ID]:    'after',      // converts the cash made before them
+  [ANCHOR_ID]:       'after',      // the last seat, counting everyone
+};
+
+/**
+ * Where `candidate` should sit relative to `partner`: right-of / left-of /
+ * beside / after (anywhere to their right) / before (anywhere to their left),
+ * or null when it doesn't matter.
+ */
+export type SeatHint = 'right-of' | 'left-of' | 'beside' | 'after' | 'before';
+export function seatHint(candidate: number, partner: number): SeatHint | null {
+  if (feedsOn(candidate, partner)) return SEAT_OF[candidate] ?? null;
+  if (feedsOn(partner, candidate)) {
+    const theirs = SEAT_OF[partner];
+    if (theirs === undefined) return null;
+    const mirror: Record<SeatHint, SeatHint> = { 'right-of': 'left-of', 'left-of': 'right-of', beside: 'beside', after: 'before', before: 'after' };
+    return mirror[theirs];
+  }
+  return null;
+}
+
 /** The seated crew a candidate works with (for the pub's hint). */
 export function worksWithSeated(candidate: number, seated: readonly (number | null)[]): number[] {
   return seated.filter((id): id is number => id !== null && worksWith(candidate, id));

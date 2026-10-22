@@ -30,6 +30,9 @@ import {
   blankTicksForSlots,
   applySlotEffects,
   LOAN_SHARK_ID,
+  detectCombos,
+  pairingsFired,
+  type ComboId,
   collectLoanSharkDebts,
   settleTurn,
   validateOddsBet,
@@ -70,7 +73,7 @@ import {
 } from '@battlecraps/shared';
 
 import { db } from '../db/client.js';
-import { runs, users, type RunRow, type UserRow, type StoredCrewSlots, type StoredCrewSlot } from '../db/schema.js';
+import { runs, users, type RunRow, type UserRow, type StoredCrewSlots, type StoredCrewSlot, type DiscoveredCombo, type ComboProgress } from '../db/schema.js';
 import { rollDice, randomBelow } from '../lib/rng.js';
 import { getIO } from '../lib/io.js';
 import { hydrateCrewMember } from '../lib/crewRegistry.js';
@@ -277,6 +280,12 @@ interface WsTurnSettledPayload {
   martyrSaved?: boolean;
   /** FB-043: what happened to the rail after this roll (omitted when nothing did). */
   railChanges?: RailChange[];
+  /**
+   * FB-043 Phase 7: the combos this roll's signatures matched — `first` when the
+   * player hadn't discovered it (COMBO DISCOVERED; otherwise the name flashes).
+   * Dev runs report them but never record them.
+   */
+  combos?: { id: ComboId; first: boolean }[];
   /**
    * FB-043: the crew as saved after this roll — cooldowns, memory (the Loan
    * Shark's debt, the Collector's ×…) and rail changes. The client applies it
@@ -1222,6 +1231,42 @@ async function rollHandler(
       railChanges.push({ slot: c.slot, kind: c.left ? 'left' : 'collected', crewId: LOAN_SHARK_ID, amountCents: c.paidCents });
     }
   }
+
+  // ── FB-043 Phase 7: the Combo Book and the pairings ──────────────────────
+  // The signatures (shared detectCombos — the Phase 3 sim's) on this roll, and
+  // the chain's pairings. New ones are `first` / NEW LINK for the player; a dev
+  // run reports them against the account but never records them.
+  const fallGuyBefore = (run.comboProgress as ComboProgress | null)?.fallGuy;
+  const comboRoll = detectCombos({
+    initial:        preCascadeCtx,
+    final:          finalContext,
+    events,
+    crewBefore:     run.crewSlots as StoredCrewSlots,
+    crewAfter:      crewSlotsToPersist,
+    slotEffects:    cascadeResult.slotEffects,
+    blankTicks:     rollBlankTicks,
+    charmInForce:   ruleOn('DISABLE_CREW'),
+    hazardSoFar:    fallGuyBefore !== undefined && fallGuyBefore.marker === run.currentMarkerIndex ? fallGuyBefore.hazard : 0,
+    bossFight:      isBossMarker(run.currentMarkerIndex),
+    shootersBefore: run.shooters,
+  });
+  const comboProgressToPersist: ComboProgress | null = ruleOn('DISABLE_CREW') && comboRoll.hazard > 0
+    ? { fallGuy: { marker: run.currentMarkerIndex, hazard: comboRoll.hazard } }
+    : null;
+  const knownCombos = (user.discoveredCombos ?? {}) as Record<string, DiscoveredCombo>;
+  const combosPayload = comboRoll.combos.map((id) => ({ id, first: knownCombos[id] === undefined }));
+
+  const seenPairings = new Set<string>(user.seenPairings ?? []);
+  const crewAtRoll = (slot: number): number | null => (run.crewSlots as StoredCrewSlots)[slot]?.crewId ?? null;
+  const newLinkAt = new Set<number>();
+  const newPairings: string[] = [];
+  for (const f of pairingsFired(events, crewAtRoll)) {
+    if (seenPairings.has(f.key) || newPairings.includes(f.key)) continue;
+    newPairings.push(f.key);
+    newLinkAt.add(f.index);
+  }
+  // The events as sent: NEW LINK on the first fire of a pairing the player hasn't seen.
+  const eventsOut = newLinkAt.size === 0 ? events : events.map((e, i) => (newLinkAt.has(i) ? { ...e, newLink: true } : e));
   const bankrollToPersist = loanCollected ? loanCollection.bankrollCents : finalNextState.bankrollCents;
 
   // Settled bankroll for this roll, including escrow paid out on a marker clear.
@@ -1452,6 +1497,8 @@ async function rollHandler(
       // FB-040: The Architect's room order + counters (cleared with the marker).
       convergenceRooms:     isConvergenceBoss && !hitMarker ? convergenceOrder : null,
       convergenceState:     isConvergenceBoss && !hitMarker ? nextConvergenceState : null,
+      // FB-043 Phase 7: the Fall Guy's count through the Le Prix fight.
+      comboProgress:        comboProgressToPersist,
       updatedAt:             new Date(),
     })
     .where(and(eq(runs.id, runId), eq(runs.updatedAt, run.updatedAt)))
@@ -1477,6 +1524,29 @@ async function rollHandler(
     ).catch((err: unknown) => {
       request.log.error({ err }, '[unlocks] evaluation error');
     });
+  }
+
+  // ── 12b'. FB-043 Phase 7: record the player's discoveries and pairings ─────
+  // Never from a dev run (like unlocks). The best roll a combo has produced
+  // keeps climbing on later fires.
+  if (!isDevRun && (comboRoll.combos.length > 0 || newPairings.length > 0)) {
+    const win = Math.max(0, bankrollDelta);
+    const merged: Record<string, DiscoveredCombo> = { ...knownCombos };
+    for (const id of comboRoll.combos) {
+      const had = merged[id];
+      merged[id] = had === undefined
+        ? { at: new Date().toISOString(), runId, markerIndex: run.currentMarkerIndex, bestCents: win }
+        : { ...had, bestCents: Math.max(had.bestCents, win) };
+    }
+    await db
+      .update(users)
+      .set({
+        discoveredCombos: merged,
+        ...(newPairings.length > 0 ? { seenPairings: [...seenPairings, ...newPairings] } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId))
+      .catch((err: unknown) => { request.log.error({ err }, '[combos] failed to record discoveries'); });
   }
 
   // ── 12c. Leaderboard submission (fire-and-forget) ─────────────────────────
@@ -1530,7 +1600,7 @@ async function rollHandler(
   const io = getIO();
   const runRoom = `run:${runId}`;
 
-  for (const event of events) {
+  for (const event of eventsOut) {
     const payload: WsCascadeTriggerPayload = event;
     io.to(runRoom).emit('cascade:trigger', payload);
   }
@@ -1572,6 +1642,7 @@ async function rollHandler(
     ...(finalContext.flags.crapsOutBlocked && { crapsOutBlocked: true }),
     ...(finalContext.flags.martyrSaved === true && { martyrSaved: true }),
     ...(railChanges.length > 0 && { railChanges }),
+    ...(combosPayload.length > 0 && { combos: combosPayload }),
     crewSlots: crewSlotsToPersist,
     highestMarkerReached: (hitMarker && !isDevRun)
       ? Math.max(user.highestMarkerReached, newMarkerIndex)
@@ -1604,7 +1675,7 @@ async function rollHandler(
       dice:          finalContext.dice,
       diceTotal:     finalContext.diceTotal,
       rollResult:    finalContext.rollResult,
-      cascadeEvents: events,
+      cascadeEvents: eventsOut,
       bankrollDelta,
       receipt,
       // The fully resolved bet state after all wipes and clears.
@@ -1628,6 +1699,7 @@ async function rollHandler(
       ...(finalContext.flags.crapsOutBlocked && { crapsOutBlocked: true as const }),
       ...(finalContext.flags.martyrSaved === true && { martyrSaved: true as const }),
       ...(railChanges.length > 0 && { railChanges }),
+      ...(combosPayload.length > 0 && { combos: combosPayload }),
       ...(finalContext.flags.clockExpired && { clockExpired: true as const }),
       ...(bossCutPayload !== undefined && { bossCut: bossCutPayload }),
       ...(escrowPayload !== undefined && { escrow: escrowPayload }),

@@ -37,9 +37,10 @@ import {
   type ConvergenceState,
   type DevRunState,
   type DevScenario,
+  COMBOS, allCrewTemplates, worksWith, pairKey, PARKED_IDS,
 } from '@battlecraps/shared';
 import { db } from '../db/client.js';
-import { runs, users, crewDefinitions, type RunRow, type StoredCrewSlots, type UserRow } from '../db/schema.js';
+import { runs, users, crewDefinitions, type RunRow, type StoredCrewSlots, type UserRow, type DiscoveredCombo } from '../db/schema.js';
 import { requireClerkAuth } from '../lib/clerkAuth.js';
 import { requireDevUser } from '../lib/devAuth.js';
 import { resolveUserByClerkId } from '../lib/resolveUser.js';
@@ -168,10 +169,18 @@ const jumpSchema = z.object({
 }).strict();
 
 const unlocksSchema = z.object({
-  grant:               z.array(z.number().int().positive()).max(30).optional(),
-  revoke:              z.array(z.number().int().positive()).max(30).optional(),
+  // FB-043: 34 unlock-gated crew now (15 classic + 19 rail crew).
+  grant:               z.array(z.number().int().positive()).max(60).optional(),
+  revoke:              z.array(z.number().int().positive()).max(60).optional(),
   queueCinematic:      z.boolean().optional(),
   resetUnacknowledged: z.boolean().optional(),
+}).strict();
+
+/** FB-043 Phase 7: the Combo Book + pairings on the dev account. */
+const combosSchema = z.object({
+  discoverAll:    z.boolean().optional(),
+  seeAllPairings: z.boolean().optional(),
+  reset:          z.boolean().optional(),
 }).strict();
 
 const forceSchema = z.object({
@@ -492,7 +501,47 @@ export async function devAccountPlugin(app: FastifyInstance): Promise<void> {
     tutorialCompleted:       u.tutorialCompleted,
     unlockedCrewIds:         u.unlockedCrewIds,
     unacknowledgedUnlockIds: u.unacknowledgedUnlockIds,
+    discoveredComboIds:      Object.keys(u.discoveredCombos ?? {}),
+    seenPairingCount:        (u.seenPairings ?? []).length,
   });
+
+  // ── POST /dev/account/combos (FB-043 Phase 7) ─────────────────────────────
+  // reset: forget every discovery and pairing (the book and the pub start over).
+  // discoverAll: mark every combo discovered (the full book).
+  // seeAllPairings: mark every pairing seen (the pub names every partner).
+  app.post(
+    '/dev/account/combos',
+    { preHandler: [requireClerkAuth, requireDevUser] },
+    async (req, reply) => {
+      const user = await resolveUserByClerkId(req.clerkId);
+      if (!user) return reply.status(401).send({ error: 'User not found — please re-sign in.' });
+      const parsed = combosSchema.safeParse(req.body);
+      if (!parsed.success) return reply.status(400).send({ error: 'Invalid request.', issues: parsed.error.issues });
+      const { discoverAll = false, seeAllPairings = false, reset = false } = parsed.data;
+
+      let discovered: Record<string, DiscoveredCombo> = reset ? {} : { ...(user.discoveredCombos ?? {}) };
+      let pairings: string[] = reset ? [] : [...(user.seenPairings ?? [])];
+      if (discoverAll) {
+        const at = new Date().toISOString();
+        discovered = Object.fromEntries(COMBOS.map((c) => [c.id, discovered[c.id] ?? { at, runId: 'dev', markerIndex: 0, bestCents: 0 }]));
+      }
+      if (seeAllPairings) {
+        const ids = allCrewTemplates().map((c) => c.id).filter((id) => !PARKED_IDS.has(id));
+        const keys = new Set(pairings);
+        for (const a of ids) for (const b of ids) if (a < b && worksWith(a, b)) keys.add(pairKey(a, b));
+        pairings = [...keys];
+      }
+
+      const [updated] = await db
+        .update(users)
+        .set({ discoveredCombos: discovered, seenPairings: pairings, updatedAt: new Date() })
+        .where(eq(users.id, user.id))
+        .returning();
+      if (!updated) return reply.status(500).send({ error: 'Update failed.' });
+      req.log.info({ userId: user.id, discoverAll, seeAllPairings, reset }, '[dev] combo book changed');
+      return reply.send(accountState(updated));
+    },
+  );
 
   // ── POST /dev/account/reset-tutorial ─────────────────────────────────────
   // Shared foundation for FB-017 (player-facing tutorial replay).

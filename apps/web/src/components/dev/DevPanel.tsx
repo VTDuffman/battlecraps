@@ -101,7 +101,7 @@ const DevPanel: React.FC = () => {
   const [previewUnlocks,  setPreviewUnlocks]  = useState<number[]>([1, 13]);
   const [unlockDraft,     setUnlockDraft]     = useState<number[]>([]);
   const [queueCinematic,  setQueueCinematic]  = useState(false);
-  const [confirmAccount,  setConfirmAccount]  = useState<'tutorial' | 'pending' | 'unlocks' | null>(null);
+  const [confirmAccount,  setConfirmAccount]  = useState<'tutorial' | 'pending' | 'unlocks' | 'combosAll' | 'pairsAll' | 'combosReset' | null>(null);
 
   const gatedCrew = useMemo(
     () => (crewRoster ?? []).filter((c) => c.rarity !== 'Starter').sort((a, b) => a.id - b.id),
@@ -182,6 +182,22 @@ const DevPanel: React.FC = () => {
       },
     );
   };
+
+  // FB-043 Phase 7: the Combo Book + pairings on the account (dev runs never record them).
+  const COMBO_ACTIONS = {
+    combosAll:   { label: 'Discover every combo', done: 'Every combo marked discovered — the book is full',        body: { discoverAll: true } },
+    pairsAll:    { label: 'See every pairing',    done: 'Every pairing marked seen — the pub names every partner', body: { seeAllPairings: true } },
+    combosReset: { label: 'Reset combos + pairings', done: 'Combo Book and pairings reset — NEW LINK and COMBO DISCOVERED show again', body: { reset: true } },
+  } as const;
+  const comboCall = (key: keyof typeof COMBO_ACTIONS) => accountCall(
+    COMBO_ACTIONS[key].done,
+    '/dev/account/combos',
+    { ...COMBO_ACTIONS[key].body },
+    () => {
+      useGameStore.setState({ comboBook: null });
+      void fetchCrewRoster();
+    },
+  );
 
   const clearPendingUnlocks = () => accountCall(
     'Pending unlock cinematics cleared',
@@ -486,6 +502,28 @@ const DevPanel: React.FC = () => {
                       </div>
                     )}
                   </details>
+                  {/* FB-043 Phase 7: the Combo Book */}
+                  <div className="space-y-1">
+                    <div className="text-[11px] text-white/70">Combo Book</div>
+                    <div className="flex flex-wrap gap-1">
+                      {(Object.keys(COMBO_ACTIONS) as (keyof typeof COMBO_ACTIONS)[]).map((key) => (
+                        confirmAccount === key ? (
+                          <React.Fragment key={key}>
+                            <button type="button" className={`${smallBtn} border-red-500 text-red-300`}
+                              onClick={() => { setConfirmAccount(null); void comboCall(key); }}>
+                              Confirm: {COMBO_ACTIONS[key].label}
+                            </button>
+                            <button type="button" className={smallBtn} onClick={() => setConfirmAccount(null)}>Cancel</button>
+                          </React.Fragment>
+                        ) : (
+                          <button key={key} type="button" disabled={pending} className={smallBtn} onClick={() => setConfirmAccount(key)}>
+                            {COMBO_ACTIONS[key].label}
+                          </button>
+                        )
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-white/40">Dev runs show COMBO DISCOVERED and NEW LINK for anything the account hasn't found, but never record them.</p>
+                  </div>
                 </Section>
 
                 <Section title="INSPECTOR">

@@ -338,6 +338,19 @@ await db.execute(sql`
 `);
 app.log.info('[migrate] convergence_rooms / convergence_state ensured');
 
+// FB-043 Phase 7: the Combo Book — discoveries + seen pairings per player, and
+// per-run progress toward multi-roll signatures. Mirrors drizzle/0012.
+await db.execute(sql`
+  ALTER TABLE runs ADD COLUMN IF NOT EXISTS combo_progress jsonb
+`);
+await db.execute(sql`
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS discovered_combos jsonb NOT NULL DEFAULT '{}'::jsonb
+`);
+await db.execute(sql`
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS seen_pairings text[] NOT NULL DEFAULT '{}'::text[]
+`);
+app.log.info('[migrate] combo_progress / discovered_combos / seen_pairings ensured');
+
 // ---------------------------------------------------------------------------
 // Start listening
 // ---------------------------------------------------------------------------

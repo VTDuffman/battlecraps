@@ -84,6 +84,12 @@ export interface CascadeEvent {
   signal?: string;
   /** FB-043: the fire was a benched crew member's hook (the Scapegoat's hazard pay). */
   benched?: boolean;
+  /**
+   * FB-043 Phase 7: this fire's link is a pairing the player hasn't seen
+   * before (NEW LINK). Set by the server from the player's seen pairings —
+   * the cascade never sets it.
+   */
+  newLink?: boolean;
 
   /**
    * The fields of TurnContext that changed as a result of this crew firing.

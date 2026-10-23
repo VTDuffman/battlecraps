@@ -2046,7 +2046,7 @@ Today the Cannibal only eats when you choose to: a "🍖 FEED THE CANNIBAL" butt
 
 - **When:** as you **leave** the pub (hire or skip), the Cannibal eats whoever is to their right at that moment — so the pub is where you protect your crew (move them, leave the seat empty, or put someone edible-but-expendable there). Leaving rather than entering means a crew member you just hired into that seat is on the menu too.
 - **What:** same meal as today (`feedCannibal`): that crew member is gone for good and the Cannibal carries their ability at ×1.5. One meal per visit. An empty seat to the right, or an inedible crew member (Dice crew, copiers, passives, memory crew), means **no meal** — the safe ways to "feed" nothing.
-- **Seen:** the pub warns while you're there — the crew member to the Cannibal's right gets a "🍖 ON THE MENU" tag (so it's a punishment for forgetting, not a surprise). The meal plays as a rail moment as the next marker starts ("Delicious.", the bite sound, the seat empties, 🍖n badge).
+- **Seen (decided 2026-10-22 — keep it):** the pub warns while you're there — the crew member to the Cannibal's right gets a "🍖 ON THE MENU" tag (so it's a punishment for forgetting, not a surprise). The meal plays as a rail moment as the next marker starts ("Delicious.", the bite sound, the seat empties, 🍖n badge).
 - **Remove:** the feed button and its confirm (keep the endpoint for dev presets / tests, or retire it).
 - **Sim first:** the Phase 3 sim fed the Cannibal only when it was worth it (`crew-synergy-sim.mjs` pub policy) — re-run with forced meals (the smart player learns to manage the seat; the others don't) and check the Cannibal's pick rate and the Glutton's rate before shipping.
 

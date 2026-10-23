@@ -2005,3 +2005,27 @@ Boss trackers are squeezed into the header and status section, while the felt be
 ### Solution
 
 Every current crew member watches the dice, so the game stays about craps outcomes. Like Balatro's jokers, 22 new crew (IDs 31–52) read the **rail** instead: the crew to their left, who fired this roll, empty slots, the types on the rail. Neighbours (Wingman, Hype Man, Roadie, Understudy, Bodyguard, Middle Child), converters (Fence, Alchemist, Arsonist, Loan Shark), scaling (Collector, Apprentice, Streaker, Cannibal), rail shape (Loner, Union Rep, Anchor, Palindrome) and rule-breakers (Ringleader, Insomniac, Martyr, Scapegoat). Engine: a trigger / effect split for every crew member, a read-only rail view, retriggers, crew memory, a post-cascade tally and a pub hook. Tuned with the economy sim on the real engine.
+
+---
+
+## FB-044 — Le Prix: Show the Charm When She Picks the Same Crew Member Again
+
+**Type:** Presentation / feedback (no rule change)
+**Area:** `apps/web/src/store/useGameStore.ts` (charm handling in `applyPendingSettlement` — `charmFlight` / `charmedCrewSlot`), `CharmFlight.tsx`, `CharmTrap.tsx`, shared `bossBarks.ts` (the `charmed` bark event), `apps/api/src/routes/rolls.ts` (the re-pick after each come-out resolution)
+**Status:** Backlog (raised 2026-10-22 during FB-043 UAT)
+
+### Problem
+
+Mme. Le Prix re-picks the charmed crew member after every come-out resolution. When the pick lands on a **different** crew member, the heart flies (`CharmFlight`), the old one leaves the glass and the new one sinks under it — clear. When it lands on the **same** crew member again, nothing happens: the client only animates when `charmedCrewSlot` changes, so the player sees the crew member simply stay put and can't tell a fresh charm happened (or whether she re-picked at all). This is common — with a small rail she often repeats, and with the **Scapegoat** (FB-043) she picks the same crew member every time by design.
+
+### Proposed solution
+
+A small "she chose them again" beat whenever a resolution re-applies the charm to the same slot:
+- **On the table:** the glass (`CharmTrap`) pulses — a fresh heart lands on the cloche and settles with the glass clink, the trapped crew member gives a dazed shake; optional "×2 / ×3" tally on the cloche for consecutive repeats in a row (resets when she moves on).
+- **Bark:** a chance-based soft line for a repeat ("…you again, chéri.", "I have not finished with this one."), through the existing event-bark rules (`EVENT_BARK_CHANCE`, never over a showing bark); with the Scapegoat seated, the Scapegoat's own "Always me." (FB-043 moment bark) could fire on every repeat rather than only the first charm.
+- **Server:** the payload already carries `charmedCrewSlot` on resolutions; add a flag (e.g. `charmRepeated: true`) when the re-pick matches the previous slot, so the client doesn't have to infer it from "unchanged" (a non-resolving roll also leaves it unchanged).
+
+### Notes
+
+- Pairs with FB-043's Fall Guy combo / Scapegoat unlock (charm counts per crew member) — the repeat tally would make "the same crew member charmed 3 times" visible as it builds.
+- Check the Architect's Le Prix room uses the same path.

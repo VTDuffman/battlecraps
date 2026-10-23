@@ -430,6 +430,8 @@ const PLANS = {
   palindrome: { 3: [cat('PAYOUT'), 48, cat('PAYOUT')], 4: [cat('HYPE'), cat('PAYOUT'), cat('PAYOUT'), cat('HYPE')], 5: [cat('HYPE'), cat('PAYOUT'), 48, cat('PAYOUT'), cat('HYPE')] },
   loanshark:  { 3: [40, any(HYPE_IDS), any(HYPE_IDS)], 4: [40, any(HYPE_IDS), any(HYPE_IDS), free], 5: [40, any(HYPE_IDS), any(HYPE_IDS), free, free] },
   martyr:     { 3: [free, 51, free], 4: [free, 51, free, free], 5: [free, 51, free, free, free] },
+  // UAT D-5 (2026-10-23): three Starters — the Grinder's blank-roll cash sets off the Hype Man, whose Hype sets off the Wingman.
+  grinderloop: { 3: [25, 32, 31], 4: [25, 32, 31, free], 5: [25, 32, 31, free, free] },
   getaway:    { 3: [27, 15, 53], 4: [27, 15, 5, 53], 5: [27, 15, 39, 5, 53] },
   bail:       { 3: [free, free, 54], 4: [free, free, free, 54], 5: [free, free, free, free, 54] },
   fixer:      { 3: [free, 55, 33], 4: [free, free, 55, 33], 5: [free, free, free, 55, 33] },
@@ -1501,6 +1503,160 @@ console.log(`# FB-043 crew synergy sim — mode ${MODE}, tuning ${PRESET}, N = $
 console.log('Tuning (on top of the shipped numbers):', JSON.stringify(TUNING_PRESETS[PRESET]), '· pub:', JSON.stringify(PUB), '· rounds:', JSON.stringify(ROUNDS));
 console.log(`Engine: shared dist, 52 crew. Draft: 3 cards through marker 2 then 2; Starter-only pubs 0–1; rarity gate by marker cleared (Rare ≥6, Epic ≥12, Legendary ≥18); minFloor. Pass line at max, no odds / hardways.`);
 const t0 = Date.now();
+// ── UAT D-5 (2026-10-23): does Grinder · Hype Man · Wingman play itself early? ──
+// The Grinder pays on nearly every blank point-phase roll, so the Hype Man
+// (+Hype when the crew to their left adds cash) fires on nearly every blank,
+// which fires the Wingman (+cash when their left adds Hype). Measured three ways,
+// against classic Starter rails, for the shipped Hype Man and the fix options.
+const HYPE_MAN_VARIANTS = [
+  ['+0.35 (shipped)', { hypeMan: { hype: 0.35 } }, false],
+  ['+0.25', { hypeMan: { hype: 0.25 } }, false],
+  ['+0.2 (designed)', { hypeMan: { hype: 0.2 } }, false],
+  ['+0.15', { hypeMan: { hype: 0.15 } }, false],
+  ['+0.35, only a win\'s cash', { hypeMan: { hype: 0.35 } }, true],
+  ['+0.2, only a win\'s cash', { hypeMan: { hype: 0.2 } }, true],
+];
+/** Runs fn with the Hype Man tuned (and, winOnly, set off only by cash on a winning roll). */
+function withHypeMan(tuning, winOnly, fn) {
+  const tpl = T(32);
+  const orig = tpl.trigger;
+  if (winOnly) {
+    tpl.trigger = function (ctx, rail) {
+      return (ctx.basePassLinePayout > 0 || ctx.baseOddsPayout > 0 || ctx.baseHardwaysPayout > 0) && orig.call(this, ctx, rail);
+    };
+  }
+  try { return withTuning(tuning, fn); } finally { tpl.trigger = orig; }
+}
+function modeGrinderLoop() {
+  const EARLY = [[1, 'F1 · $100'], [2, 'Foreman'], [3, 'F2 · $300'], [4, 'F2 · $500'], [5, 'Sarge'], [6, 'F3 · $1.5k'], [7, 'F3 · $2k'], [8, 'Le Prix'], [9, 'F4 · $5k']];
+  const RAILS = {
+    'Grinder · Hype Man · Wingman': [25, 32, 31],
+    'Lookout · Wingman · Hype Man (Feedback core)': [16, 31, 32],
+    'Starter mixed — Doorman · Ace · Handicapper': [24, 17, 26],
+    'Starter cash — Grinder · Doorman · Bookkeeper': [25, 24, 28],
+    'Starter hype — Lookout · Momentum · Echo': [16, 19, 20],
+    'Grinder · Hype Man (no Wingman)': [25, 32, null],
+  };
+  const cell = (m, spec) => {
+    reseed(4242 + m);
+    let clears = 0; const rolls = []; const n = Math.round(N / 2);
+    for (let i = 0; i < n; i++) {
+      const crew = spec.map((x) => (x === null ? null : fresh(x)));
+      while (crew.length < 5) crew.push(null);
+      const st = { bankroll: Math.round(targetOf(m) * ARRIVAL), crew, slots: slotsFor(m), comps: compsFor(m), stats: newStats() };
+      const res = playMarker(m, st);
+      if (res.cleared) { clears++; rolls.push(res.rolls); }
+    }
+    return `${pct(clears / n)} · ${q(rolls, 0.5)}`;
+  };
+
+  console.log(`\n## D-5 · 1. The rail, marker by marker (arrive ${ARRIVAL}× the target; same dice per marker) — clear · median rolls`);
+  console.log('| Rail | ' + EARLY.map(([, l]) => l).join(' | ') + ' |');
+  console.log('|---|' + EARLY.map(() => '---').join('|') + '|');
+  for (const [name, spec] of Object.entries(RAILS)) console.log(`| ${name} | ${EARLY.map(([m]) => cell(m, spec)).join(' | ')} |`);
+
+  console.log('\n## D-5 · 2. Grinder · Hype Man · Wingman with each Hype Man option — clear · median rolls');
+  console.log('| Hype Man | ' + EARLY.map(([, l]) => l).join(' | ') + ' |');
+  console.log('|---|' + EARLY.map(() => '---').join('|') + '|');
+  for (const [label, tuning, winOnly] of HYPE_MAN_VARIANTS) {
+    withHypeMan(tuning, winOnly, () => console.log(`| ${label} | ${EARLY.map(([m]) => cell(m, RAILS['Grinder · Hype Man · Wingman'])).join(' | ')} |`));
+  }
+  console.log(`| *(par: Starter mixed)* | ${EARLY.map(([m]) => cell(m, RAILS['Starter mixed — Doorman · Ace · Handicapper'])).join(' | ')} |`);
+
+  console.log('\n## D-5 · 3. Whole runs — the trio-builder vs the smart players, per Hype Man option');
+  console.log('Clear F1 / F2 / F3 boss · reach F4 · finish (the trio-builder takes Grinder · Hype Man · Wingman as soon as the pub offers them).\n');
+  console.log('| Hype Man | Player | Runs | Clear F1 boss | Clear F2 boss | Clear F3 boss | Reach F4 | Finish |');
+  console.log('|---|---|---|---|---|---|---|---|');
+  const row = (label, s) => console.log(`| ${label} | ${s.name} | ${s.n} | ${pct(s.clearedF[0])} | ${pct(s.clearedF[1])} | ${pct(s.clearedF[2])} | ${pct(s.reached[3])} | ${pct(s.fin)} |`);
+  row('—', runPolicy('classic-greedy', { label: 'classic-greedy (no rail crew)' }));
+  for (const [label, tuning, winOnly] of HYPE_MAN_VARIANTS) {
+    withHypeMan(tuning, winOnly, () => {
+      row(label, runPolicy('grinderloop', { label: 'trio-builder' }));
+      row(label, runPolicy('full-greedy', { label: 'full-greedy (all 52)' }));
+    });
+  }
+}
+
+// ── D-5 round 2: the three candidate fixes ─────────────────────────────────
+// Patches a crew template for the sim only (crew are built from templates, so
+// patch before building them), and restores it.
+function withPatch(patches, tuning, fn) {
+  const saved = patches.map(([id]) => {
+    const tpl = T(id);
+    return { tpl, trigger: tpl.trigger, apply: tpl.apply, tally: tpl.tally, hadTally: Object.prototype.hasOwnProperty.call(tpl, 'tally') };
+  });
+  patches.forEach(([id, patch], i) => { const tpl = T(id); patch(tpl, saved[i]); });
+  try { return withTuning(tuning, fn); } finally {
+    for (const s of saved) {
+      s.tpl.trigger = s.trigger; s.tpl.apply = s.apply;
+      if (s.hadTally) s.tpl.tally = s.tally; else delete s.tpl.tally;
+    }
+  }
+}
+const isBlank = (ctx) => ctx.rollResult === 'NO_RESOLUTION';
+const memPt = (m) => (m && typeof m.pt === 'number' ? m.pt : 0);
+/** Candidate 2: the Hype Man fires at most once per point (blanks); a resolution / come-out resets it. */
+const hypeManOncePerPoint = (tpl, orig) => {
+  tpl.trigger = function (ctx, rail) { return !(isBlank(ctx) && memPt(this.memory) === 1) && orig.trigger.call(this, ctx, rail); };
+  tpl.apply = function (ctx, rd, rail) {
+    const r = orig.apply.call(this, ctx, rd, rail);
+    return r.context === ctx ? r : { ...r, memory: { ...(this.memory ?? {}), pt: isBlank(ctx) ? 1 : 0 } };
+  };
+  tpl.tally = (memory, roll) => (!isBlank(roll.context) && memPt(memory) === 1 ? { memory: { ...memory, pt: 0 } } : {});
+};
+/** Candidate 3: the Wingman ignores blank rolls (come-outs and resolutions only). */
+const wingmanNoBlanks = (tpl, orig) => {
+  tpl.trigger = function (ctx, rail) { return !isBlank(ctx) && orig.trigger.call(this, ctx, rail); };
+};
+const D5_CANDIDATES = [
+  ['shipped (Hype Man +0.35, Wingman 0.4)', [], {}],
+  ['1a · Wingman 0.3', [], { wingman: { cashMult: 0.3 } }],
+  ['1b · Wingman 0.2', [], { wingman: { cashMult: 0.2 } }],
+  ['2 · Hype Man once per point', [[32, hypeManOncePerPoint]], {}],
+  ['3 · Wingman ignores blanks', [[31, wingmanNoBlanks]], {}],
+  ['2 + 3 together', [[32, hypeManOncePerPoint], [31, wingmanNoBlanks]], {}],
+];
+function modeGrinderFix() {
+  const EARLY = [[1, 'F1 · $100'], [2, 'Foreman'], [3, 'F2 · $300'], [4, 'F2 · $500'], [5, 'Sarge'], [6, 'F3 · $1.5k'], [7, 'F3 · $2k'], [8, 'Le Prix'], [9, 'F4 · $5k']];
+  const cell = (m, spec) => {
+    reseed(4242 + m);
+    let clears = 0; const rolls = []; const n = Math.round(N / 2);
+    for (let i = 0; i < n; i++) {
+      const crew = spec.map((x) => (x === null ? null : fresh(x)));
+      while (crew.length < 5) crew.push(null);
+      const st = { bankroll: Math.round(targetOf(m) * ARRIVAL), crew, slots: slotsFor(m), comps: compsFor(m), stats: newStats() };
+      const res = playMarker(m, st);
+      if (res.cleared) { clears++; rolls.push(res.rolls); }
+    }
+    return `${pct(clears / n)} · ${q(rolls, 0.5)}`;
+  };
+  const header = () => { console.log('| Candidate | ' + EARLY.map(([, l]) => l).join(' | ') + ' |'); console.log('|---|' + EARLY.map(() => '---').join('|') + '|'); };
+
+  console.log(`\n## D-5 round 2 · 1. Grinder · Hype Man · Wingman, per candidate (arrive ${ARRIVAL}× the target) — clear · median rolls`);
+  header();
+  for (const [label, patches, tuning] of D5_CANDIDATES) withPatch(patches, tuning, () => console.log(`| ${label} | ${EARLY.map(([m]) => cell(m, [25, 32, 31])).join(' | ')} |`));
+  console.log(`| *(par: Starter mixed — Doorman · Ace · Handicapper)* | ${EARLY.map(([m]) => cell(m, [24, 17, 26])).join(' | ')} |`);
+
+  console.log('\n## D-5 round 2 · 2. Collateral — the Feedback core (Lookout · Wingman · Hype Man), per candidate');
+  header();
+  for (const [label, patches, tuning] of D5_CANDIDATES) withPatch(patches, tuning, () => console.log(`| ${label} | ${EARLY.map(([m]) => cell(m, [16, 31, 32])).join(' | ')} |`));
+
+  console.log('\n## D-5 round 2 · 3. Whole runs, per candidate');
+  console.log('| Candidate | Player | Runs | Clear F1 boss | Clear F2 boss | Clear F3 boss | Reach F4 | Finish |');
+  console.log('|---|---|---|---|---|---|---|---|');
+  const row = (label, s) => console.log(`| ${label} | ${s.name} | ${s.n} | ${pct(s.clearedF[0])} | ${pct(s.clearedF[1])} | ${pct(s.clearedF[2])} | ${pct(s.reached[3])} | ${pct(s.fin)} |`);
+  row('—', runPolicy('classic-greedy', { label: 'classic-greedy (no rail crew)' }));
+  for (const [label, patches, tuning] of D5_CANDIDATES) {
+    withPatch(patches, tuning, () => {
+      row(label, runPolicy('grinderloop', { label: 'trio-builder' }));
+      row(label, runPolicy('feedback', { label: 'feedback-builder' }));
+      row(label, runPolicy('full-greedy', { label: 'full-greedy (all 52)' }));
+    });
+  }
+}
+
+if (MODE === 'grinderloop') modeGrinderLoop();
+if (MODE === 'grinderfix') modeGrinderFix();
 if (MODE === 'solo' || MODE === 'all') modeSolo();
 if (MODE === 'headline' || MODE === 'all') modeHeadline();
 if (MODE === 'combos' || MODE === 'all') modeCombos();

@@ -16,7 +16,7 @@
 // positions from the `[data-slot-index]` wrappers. Never takes input.
 // =============================================================================
 
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { LOAN_SHARK_ID, MARTYR_ID } from '@battlecraps/shared';
 import { useGameStore, type RailChange } from '../store/useGameStore.js';
@@ -25,6 +25,13 @@ import { playBellToll, playPromotionDing, playRegisterKaChing } from '../hooks/u
 import { HIRE_FLOURISH, playHireFlourish } from './CrewEntrance.js';
 
 const HOLD_MS = 2200;
+
+/**
+ * Moments already played this page session. The table re-mounts after every pub
+ * and cinematic while the store still holds the last moment — without this it
+ * would play again (UAT: "PAY UP." repeating on every marker).
+ */
+const PLAYED = new Set<number>();
 
 interface Shown {
   key:   string;
@@ -74,9 +81,10 @@ export const RailMoments: React.FC = () => {
   const [shown, setShown] = useState<Shown[]>([]);
 
   useLayoutEffect(() => {
-    if (moment === null || played.current === moment.key) return;
+    if (moment === null || played.current === moment.key || PLAYED.has(moment.key)) return;
     if (busy && moment.changes.some((c) => c.kind === 'hired')) return;
     played.current = moment.key;
+    PLAYED.add(moment.key);
     const root = rootRef.current;
     const host = root?.parentElement;
     if (!root || !host) return;
@@ -95,9 +103,15 @@ export const RailMoments: React.FC = () => {
     else if (moment.changes.some((c) => c.kind === 'left' && c.crewId === MARTYR_ID)) playBellToll();
     else if (moment.changes.some((c) => c.kind === 'became')) playPromotionDing();
     else if (moment.changes.some((c) => c.crewId === LOAN_SHARK_ID)) playRegisterKaChing();
+  }, [moment?.key, busy]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The moment leaves after HOLD_MS — its own effect, so StrictMode's double
+  // run (or a re-render) reschedules it rather than cancelling it.
+  useEffect(() => {
+    if (shown.length === 0) return;
     const t = setTimeout(() => setShown([]), HOLD_MS);
     return () => clearTimeout(t);
-  }, [moment?.key, busy]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown]);
 
   return (
     <div ref={rootRef} className="pointer-events-none absolute inset-0 z-[62] overflow-visible" aria-live="polite">

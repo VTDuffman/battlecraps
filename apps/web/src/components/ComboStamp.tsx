@@ -10,7 +10,7 @@
 // Several in one roll play one after another. Never blocks play.
 // =============================================================================
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { getCombo } from '@battlecraps/shared';
 import { useGameStore, type RollCombo } from '../store/useGameStore.js';
@@ -19,27 +19,32 @@ import { playComboStamp } from '../hooks/useCrowdAudio.js';
 const FIRST_MS = 2200;
 const KNOWN_MS = 1200;
 
+/** Combo moments already played — a table re-mount never replays one. */
+const PLAYED = new Set<number>();
+
 export const ComboStamp: React.FC = () => {
   const moment = useGameStore((s) => s.comboMoment);
   const reduce = useReducedMotion();
-  const [showing, setShowing] = useState<{ combo: RollCombo; key: string } | null>(null);
+  // A queue in state, played one at a time — safe under StrictMode's double effects.
+  const [queue, setQueue] = useState<{ combo: RollCombo; key: string }[]>([]);
+  const sounded = useRef<string | null>(null);
 
+  // A new moment joins the queue once (first discoveries before known ones).
   useEffect(() => {
-    if (moment === null) return;
-    // First discoveries before known ones; each plays in turn.
-    const queue = [...moment.combos].sort((a, b) => Number(b.first) - Number(a.first));
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    let at = 0;
-    queue.forEach((c, i) => {
-      timers.push(setTimeout(() => {
-        setShowing({ combo: c, key: `${moment.key}-${i}` });
-        playComboStamp(c.first);
-      }, at));
-      at += c.first ? FIRST_MS : KNOWN_MS;
-    });
-    timers.push(setTimeout(() => setShowing(null), at));
-    return () => timers.forEach(clearTimeout);
+    if (moment === null || PLAYED.has(moment.key)) return;
+    PLAYED.add(moment.key);
+    const sorted = [...moment.combos].sort((a, b) => Number(b.first) - Number(a.first));
+    setQueue((q) => [...q, ...sorted.map((combo, i) => ({ combo, key: `${moment.key}-${i}` }))]);
   }, [moment?.key]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The head plays (its sound once), then leaves.
+  const showing = queue[0] ?? null;
+  useEffect(() => {
+    if (showing === null) return;
+    if (sounded.current !== showing.key) { sounded.current = showing.key; playComboStamp(showing.combo.first); }
+    const t = setTimeout(() => setQueue((q) => q.slice(1)), showing.combo.first ? FIRST_MS : KNOWN_MS);
+    return () => clearTimeout(t);
+  }, [showing?.key]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const def = showing ? getCombo(showing.combo.id) : undefined;
 

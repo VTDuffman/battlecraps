@@ -593,8 +593,18 @@ async function rollHandler(
     const isLastMarker   = run.currentMarkerIndex >= MARKER_TARGETS.length - 1;
     const nextStatus     = isLastMarker ? 'GAME_OVER' : 'TRANSITION';
     const nextMkrIndex   = run.currentMarkerIndex + 1;
-    const finalBankroll  = rawBankroll + escrowOnClear;
+    const clearBankroll  = rawBankroll + escrowOnClear;
     const zeroBets: Bets = { passLine: 0, odds: 0, hardways: { hard4: 0, hard6: 0, hard8: 0, hard10: 0 } };
+    // FB-043 (UAT D-1): the Loan Shark collects at every clear — this one too.
+    // (Their come-out loans often push the bankroll past the target mid-point,
+    // so ADVANCE is how a Loan Shark build usually clears.)
+    const autoLoan          = collectLoanSharkDebts(run.crewSlots as StoredCrewSlots, clearBankroll);
+    const autoLoanCollected = autoLoan.collections.length > 0;
+    const finalBankroll     = autoLoanCollected ? autoLoan.bankrollCents : clearBankroll;
+    const autoCrewSlots: StoredCrewSlots = autoLoanCollected ? toStoredCrewSlots(autoLoan.slots) : run.crewSlots as StoredCrewSlots;
+    const autoRailChanges: RailChange[] = autoLoan.collections.map((c) => (
+      { slot: c.slot, kind: c.left ? 'left' as const : 'collected' as const, crewId: LOAN_SHARK_ID, amountCents: c.paidCents }
+    ));
 
     const autoRun = await db
       .update(runs)
@@ -618,6 +628,7 @@ async function rollHandler(
         hype:                  run.hype,
         shooters:              run.shooters,
         highestRollAmplifiedCents: run.highestRollAmplifiedCents,
+        crewSlots:             autoCrewSlots,
         updatedAt:             new Date(),
       })
       .where(and(eq(runs.id, runId), eq(runs.updatedAt, run.updatedAt)))
@@ -640,10 +651,11 @@ async function rollHandler(
         dice:            [1, 6] as [number, number],
         diceTotal:       7,
         rollResult:      'POINT_HIT' as const,
-        bankrollDelta:   bankrollDelta,
+        bankrollDelta:   bankrollDelta - (clearBankroll - finalBankroll),
         resolvedBets:    zeroBets,
         payoutBreakdown: { passLine: 0, odds: 0, hardways: 0 },
         mechanicFreeze:  null,
+        ...(autoRailChanges.length > 0 && { railChanges: autoRailChanges }),
       },
     });
   }

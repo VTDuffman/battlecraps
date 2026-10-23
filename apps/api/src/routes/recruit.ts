@@ -24,7 +24,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { eq, and, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { runs, crewDefinitions, type StoredCrewSlots } from '../db/schema.js';
-import { isBossMarker, getBossEntryCounter, getSlotsAfterBossComp, pickEntryCharmSlot, isConvergenceMarker, shuffleConvergenceRooms, enterRoom, EMPTY_CONVERGENCE_STATE, GAUNTLET, LUCKY_CHARM_ID, getCrewHireCost, isOpeningPub, COMP_PERK_IDS, type CompRewardType, type CrewRarity } from '@battlecraps/shared';
+import { collectLoanSharkDebts, isBossMarker, getBossEntryCounter, getSlotsAfterBossComp, pickEntryCharmSlot, isConvergenceMarker, shuffleConvergenceRooms, enterRoom, EMPTY_CONVERGENCE_STATE, GAUNTLET, LUCKY_CHARM_ID, getCrewHireCost, isOpeningPub, COMP_PERK_IDS, type CompRewardType, type CrewRarity } from '@battlecraps/shared';
 import { randomBelow } from '../lib/rng.js';
 import { requireClerkAuth } from '../lib/clerkAuth.js';
 import { resolveUserByClerkId } from '../lib/resolveUser.js';
@@ -187,12 +187,18 @@ export async function recruitPlugin(app: FastifyInstance): Promise<void> {
           ? 0
           : getCrewHireCost(crewDef.rarity as CrewRarity, clearedTarget);
 
-        if (run.bankrollCents < hireCost) {
+        // FB-043 (UAT D-2): hiring over a Loan Shark you owe collects first,
+        // like firing them — replacing them can't dodge the debt.
+        const replaced   = run.crewSlots[slotIndex!] ?? null;
+        const collection = replaced !== null ? collectLoanSharkDebts([replaced], run.bankrollCents) : null;
+        const available  = collection !== null && collection.collections.length > 0 ? collection.bankrollCents : run.bankrollCents;
+
+        if (available < hireCost) {
           return reply.status(422).send({
-            error: `Insufficient bankroll. Need ${hireCost}¢, have ${run.bankrollCents}¢.`,
+            error: `Insufficient bankroll. Need ${hireCost}¢, have ${available}¢${available < run.bankrollCents ? ' after the Loan Shark collects' : ''}.`,
           });
         }
-        newBankroll              = run.bankrollCents - hireCost;
+        newBankroll              = available - hireCost;
         newCrewSlots[slotIndex!] = { crewId: crewId!, cooldownState: 0 };
       }
 

@@ -105,6 +105,53 @@ describe('railChanges on the roll', () => {
 // The Cannibal's pub feed
 // ---------------------------------------------------------------------------
 
+// UAT D-1 / D-2 (2026-10-22): the Loan Shark's debt survived an ADVANCE clear
+// and a hire over them — compounding at every marker.
+describe('the Loan Shark collects on every way out', () => {
+  it('D-1: a marker cleared by ADVANCE / auto-collect (the pre-roll clear) collects and clears the debt', async () => {
+    // Marker 21 ($5M): the bankroll already meets the target before the roll.
+    const run = await createRun(userId, {
+      currentMarkerIndex: 21, bankrollCents: 510_000_000, status: 'POINT_ACTIVE', phase: 'POINT_ACTIVE', currentPoint: 6,
+      bets: PASS_ONLY(0), crewSlots: [slot(LOAN_SHARK, { debt: 75_000_000 }), slot(CANNIBAL, { eaten: [25, 32] }), null, null, null],
+    });
+    const { status, body } = await rollWithDice(app, run.id, PASS_ONLY(0), 3, 3);
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect(rollOf(body)['autoClear']).toBe(true);
+    expect(runOf(body)['status']).toBe('TRANSITION');
+    // Debt $750k → collects $1.125M (×1.5); the debt is gone.
+    expect(runOf(body)['bankrollCents']).toBe(510_000_000 - 112_500_000);
+    expect(slotsOf(body)[0]).toEqual({ crewId: LOAN_SHARK, cooldownState: 0, memory: {} });
+    expect(rollOf(body)['railChanges']).toEqual([{ slot: 0, kind: 'collected', crewId: LOAN_SHARK, amountCents: 112_500_000 }]);
+  });
+
+  it('D-1: no Loan Shark → the pre-roll clear is unchanged', async () => {
+    const run = await createRun(userId, {
+      currentMarkerIndex: 21, bankrollCents: 510_000_000, status: 'POINT_ACTIVE', phase: 'POINT_ACTIVE', currentPoint: 6,
+      bets: PASS_ONLY(0), crewSlots: [slot(SHARK), null, null, null, null],
+    });
+    const { body } = await rollWithDice(app, run.id, PASS_ONLY(0), 3, 3);
+    expect(runOf(body)['bankrollCents']).toBe(510_000_000);
+    expect(rollOf(body)['railChanges']).toBeUndefined();
+  });
+
+  it('D-2: hiring over a Loan Shark you owe collects first', async () => {
+    const run = await createRun(userId, {
+      status: 'TRANSITION', currentMarkerIndex: 4, bankrollCents: 100_000,
+      crewSlots: [slot(LOAN_SHARK, { debt: 2_000 }), null, null, null, null] as never,
+    });
+    const draft = await getPubDraft(app, run.id);
+    const pick = (draft.body as unknown as { draft: { id: number; hireCostCents: number }[] }).draft[0]!;
+    const res = await app.inject({
+      method: 'POST', url: `/api/v1/runs/${run.id}/recruit`,
+      headers: { 'content-type': 'application/json', 'x-test-user-id': TEST_CLERK_ID },
+      payload: JSON.stringify({ crewId: pick.id, slotIndex: 0 }),
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    // Debt $20 → $30 collected, then the hire.
+    expect((res.json() as Obj)['bankroll']).toBe(100_000 - 3_000 - pick.hireCostCents);
+  });
+});
+
 describe('feeding the Cannibal', () => {
   const atPub = (crew: (StoredCrewSlot | null)[]) => createRun(userId, {
     status: 'TRANSITION', currentMarkerIndex: 4, bankrollCents: 100_000, crewSlots: crew as never,

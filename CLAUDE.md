@@ -166,7 +166,7 @@ This project uses strict TypeScript. Whenever you write or modify TypeScript cod
 ## Docs Structure
 
 ```
-docs/requirements/    # PRD.md (full game spec), feature-backlog.md (FB-001–044), tutorial-user-journey.md,
+docs/requirements/    # PRD.md (full game spec), feature-backlog.md (FB-001–045), tutorial-user-journey.md,
                       #   vibe-ideas.md, floor-aesthetics.md
 docs/frameworks/      # crew_framework.md (52 crew — the classic 30 + the 22 FB-043 rail crew), floors.md, boss_framework.md,
                       #   floor-addition-checklist.md (canonical update checklist — use this when adding any new floor)

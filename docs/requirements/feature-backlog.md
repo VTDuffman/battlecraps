@@ -2029,3 +2029,29 @@ A small "she chose them again" beat whenever a resolution re-applies the charm t
 
 - Pairs with FB-043's Fall Guy combo / Scapegoat unlock (charm counts per crew member) — the repeat tally would make "the same crew member charmed 3 times" visible as it builds.
 - Check the Architect's Le Prix room uses the same path.
+
+---
+
+## FB-045 — The Cannibal Eats Automatically at the Pub
+
+**Type:** Rule change (FB-043 follow-up)
+**Area:** `apps/api/src/routes/recruit.ts` (pub exit — hire / skip), `routes/crew.ts` (`POST /runs/:id/crew/:slot/feed` — retired or kept for dev), shared `crew/cannibal.ts` (`feedCannibal`, `isEdible`), `apps/web/src/components/PubScreen.tsx` (the feed button), the rail moments (`RailMoments`), `scripts/sim/crew-synergy-sim.mjs` (pub policy), seed / tooltip / help copy
+**Status:** Backlog (raised 2026-10-22 during FB-043 UAT)
+
+### Problem
+
+Today the Cannibal only eats when you choose to: a "🍖 FEED THE CANNIBAL" button at the pub, with a confirm. That makes them a safe, optional power-up — you can seat them and never pay for it. Mike wants the Cannibal to be a hazard you have to manage: **they eat the crew member to their right at every pub, automatically, no confirmation** — forget about them and they eat someone you wanted.
+
+### Proposed solution
+
+- **When:** as you **leave** the pub (hire or skip), the Cannibal eats whoever is to their right at that moment — so the pub is where you protect your crew (move them, leave the seat empty, or put someone edible-but-expendable there). Leaving rather than entering means a crew member you just hired into that seat is on the menu too.
+- **What:** same meal as today (`feedCannibal`): that crew member is gone for good and the Cannibal carries their ability at ×1.5. One meal per visit. An empty seat to the right, or an inedible crew member (Dice crew, copiers, passives, memory crew), means **no meal** — the safe ways to "feed" nothing.
+- **Seen:** the pub warns while you're there — the crew member to the Cannibal's right gets a "🍖 ON THE MENU" tag (so it's a punishment for forgetting, not a surprise). The meal plays as a rail moment as the next marker starts ("Delicious.", the bite sound, the seat empties, 🍖n badge).
+- **Remove:** the feed button and its confirm (keep the endpoint for dev presets / tests, or retire it).
+- **Sim first:** the Phase 3 sim fed the Cannibal only when it was worth it (`crew-synergy-sim.mjs` pub policy) — re-run with forced meals (the smart player learns to manage the seat; the others don't) and check the Cannibal's pick rate and the Glutton's rate before shipping.
+
+### Open questions
+
+- Should the Opening pub / Starter-only pubs count (the Cannibal is Floor 6+, so in practice only later pubs)?
+- A Loan Shark you owe on the Cannibal's right: they're inedible (memory crew) today — keep it that way, or let the meal collect the debt?
+- Copy: seed brief / detailed, the `CrewPortrait` tooltip, How to Play THE RAIL, the crew framework doc.

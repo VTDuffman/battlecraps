@@ -19,7 +19,10 @@
       "TaskStop(*)",
       "PowerShell(Get-Command *)",
       "PowerShell(Get-ChildItem *)",
-      "PowerShell(Stop-Process *)"
+      "PowerShell(Stop-Process *)",
+      "PowerShell(npm run *)",
+      "PowerShell(cd C:\\\\Projects\\\\battleCraps\\\\apps\\\\api && npx tsc --noEmit 2>&1; echo \"Exit: $LASTEXITCODE\")",
+      "PowerShell(cd C:\\\\Projects\\\\battleCraps && npx tsc --noEmit -p apps/api/tsconfig.json 2>&1; echo \"Exit: $LASTEXITCODE\")"
     ]
   }
 }

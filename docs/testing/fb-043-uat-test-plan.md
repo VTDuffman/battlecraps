@@ -47,7 +47,7 @@ How to use this plan:
 ### SET-01 — Local database is the one in use
 - **Steps:** Open `apps/api/.env`. Check `DATABASE_URL` points at `localhost:5432/battlecraps` and the Supabase line is commented out. Run `docker ps` — `battlecraps_pg` is up (else `docker compose up -d postgres`).
 - **Expected:** Local DB in use; nothing you do in this plan touches the shared (prod/playtester) database.
-- [ ] Pass · [ ] Fail — Notes:
+- *[ ] Pass · *[ ] Fail — Notes:
 
 ### SET-02 — Schema and crew are current
 - **Steps:** `npm run db:migrate` (the `apps/api` workspace reads `apps/api/.env`), then seed the local DB: `npx tsx --env-file=apps/api/.env apps/api/src/db/seed.ts`. (**Not** `npm run db:seed` — that reads the root `.env`, which points at Supabase.)
@@ -252,7 +252,7 @@ What happens to the rail after a roll plays over the seats **after the cascade f
 - [ ] Pass · [ ] Fail — Notes:
 
 ### MOM-03 — The Loan Shark collects
-- **Preset:** Rail — Loan Shark. **Steps:** Roll a come-out or two, then clear the marker **with a winning roll** (Dev Panel → bankroll to just under the target, then win). *(Clearing by ADVANCE is known defect D-1 — see the defect log.)*
+- **Preset:** Rail — Loan Shark. **Steps:** Roll a come-out or two, then clear the marker — once with a **winning roll**, once with **ADVANCE** (D-1 fixed: both collect).
 - **Expected:** At the clear: 🦈 "Pay up." −$X, ka-ching; bankroll drops by the debt ×1.5; the roll log lists the collection.
 - [ ] Pass · [ ] Fail — Notes:
 
@@ -805,7 +805,7 @@ Use the browser's device toolbar at ~375 px wide (or a real phone on the LAN).
 
 ### EDGE-08 — Hiring over a seat with memory
 - **Steps:** At a pub, hire someone **over** a Collector or Loan Shark (replace).
-- **Expected:** Memory goes with them (badge gone). Hiring over a Loan Shark you owe should collect the debt first, like firing — **known defect D-2** (it doesn't yet).
+- **Expected:** Memory goes with them (badge gone). Hiring over a Loan Shark you owe collects the debt first, like firing (D-2 fixed).
 - [ ] Pass · [ ] Fail — Notes:
 
 ### EDGE-09 — Board Seat / Cargo Hold slots
@@ -837,8 +837,11 @@ Only when everything above is done and the defect log is clear.
 
 | # | Test ID | What happened | Expected | Severity (blocker / major / minor / polish) | Status | Fix / commit |
 |---|---|---|---|---|---|---|
-| D-1 | MOM-03 | *(Found while writing this plan.)* Clearing a marker by ADVANCE / auto-collect (the pre-roll auto-clear in `rolls.ts`) never runs the Loan Shark's collection — the debt rides into the next marker. | Every marker clear collects the debt (×1.5). | major (exploit) | open | |
-| D-2 | EDGE-08 | *(Found while writing this plan.)* Hiring someone over a Loan Shark you owe (`recruit.ts`) drops the debt — the same exploit closed for firing in Phase 4. | Replacing them collects first, like firing. | major (exploit) | open | |
+| D-1 | MOM-03 | *(Found while writing this plan.)* Clearing a marker by ADVANCE / auto-collect (the pre-roll auto-clear in `rolls.ts`) never runs the Loan Shark's collection — the debt rides into the next marker. | Every marker clear collects the debt (×1.5). | major (exploit) | **fixed** 2026-10-22 — confirmed in UAT: a Loan Shark build usually clears by ADVANCE (their come-out loans push the bankroll past the target mid-point), so the debt compounded every marker | the pre-roll clear now collects (`rolls.ts`); regression test in `railPhase6.test.ts` |
+| D-2 | EDGE-08 | *(Found while writing this plan.)* Hiring someone over a Loan Shark you owe (`recruit.ts`) drops the debt — the same exploit closed for firing in Phase 4. | Replacing them collects first, like firing. | major (exploit) | **fixed** 2026-10-22 | `recruit.ts` collects before the hire; regression test in `railPhase6.test.ts` |
+| D-3 | MOM-03 (UAT) | "PAY UP." kept reappearing on the rail with an old amount — the rail moments (and COMBO DISCOVERED) replayed the last moment every time the table re-mounted (after each pub / cinematic). | A moment plays once. | major | **fixed** 2026-10-22 | `RailMoments` / `ComboStamp` remember played moments; restructured to be safe under React StrictMode |
+| D-4 | CHAIN-01, CMB-01, UNL-33 | The Feedback Loop can't be built in a real run. Its signature (3 links, each set off by the crew to their left) needs **two Wingmen** — but the pub never offers a crew member already on your rail (duplicates only via the Apprentice) — or a **Roadie**, whose unlock *is* discovering the Feedback Loop (circular). With Starters the longest chain is Lookout → Wingman → Hype Man = 2 links. So the combo and the Roadie are effectively locked. The preset "Rail — The Feedback Loop" is also unrealistic: two Wingmen, and 4 seats at the VFW Hall (4 seats only come after the Executive). | **Agreed fix (to do after testing):** the Feedback Loop = **2 links** — Hype → the Wingman's cash → the Hype Man's Hype — buildable from Starters on Floor 1 with 3 seats, so the Roadie unlocks early as designed. Update `detectCombos` + the sim's check (and check whether the sim's drafts allow duplicates, which would have overstated the rate), the Combo Book copy, the presets (use "Rail — Feedback core"; retire the two-Wingman preset), CHAIN-01 / CMB-01 / UNL-33 in this plan, and the docs. | major (design) | open — deferred until UAT is done | |
+| D-5 | CREW-32, early playtests | **Grinder → Hype Man → Wingman breaks the early game** — "I don't have to do anything." The Grinder pays on almost every blank point-phase roll (~2 in 3), so the Hype Man adds +0.35 Hype on nearly every blank, which fires the Wingman's 0.4× max bet cash each time: ~+0.24 Hype per point-phase roll compounding through the shooter, plus steady cash — three Starters, from the first pubs. The Hype Man was designed at +0.2; the Phase 3 sim raised it to +0.35 (combos rarely assembled) and never isolated this trio. | Early floors still take decisions; no three-Starter rail plays itself. Fix chosen from a targeted sim (in progress): revert / lower the Hype Man, Hype Man only on a win's cash, or a per-shooter cap / diminishing returns. | major (balance) | open — deferred until UAT is done. **Sim (2026-10-23, `baselines/fb-043/d5-grinderloop.md`):** once built the trio clears early markers in 8–9 rolls at 96–99% (Starter rails 12–14 rolls) — it plays itself; but a trio-builder's whole run finishes 17.9% vs 16.7% for the classic smart player (assembly takes pub luck; weaker at the bosses, Le Prix 70%) — a feel problem more than a balance break. Lowering the Hype Man barely helps (+0.15 still 10–11 rolls) — the Wingman's cash on every blank is the engine; "only a win's cash" kills the trio (0.1% finish). **Round 2 (`baselines/fb-043/d5-grinderfix.md`) — recommended fix: the Hype Man fires at most once per point** (keep +0.35; resets when the point resolves / on a come-out): the trio drops to Starter pace (14–16 rolls), the Feedback core is untouched (11–13), the all-52 smart player's finish holds (24.3% vs 25.3%). Rejected: Wingman 0.3 / 0.2 (trio still fast, Feedback core weaker, −5 finish at 0.2); Wingman ignores blanks (hurts the Feedback core, −3–4 finish); 2 + 3 together (too much). | |
 | 3 | | | | | | |
 | 4 | | | | | | |
 | 5 | | | | | | |
@@ -854,6 +857,6 @@ Things you'd like to tune or change as you play — numbers, copy, pacing, visua
 
 | # | Area | Idea | Decision |
 |---|---|---|---|
-| 1 | | | |
-| 2 | | | |
+| 1 | Boss — Le Prix (BOSS-01/02, BARK-05) | When she re-picks the **same** crew member there's no indication — they just stay under the glass. Show a repeat beat (fresh heart on the cloche, a dazed shake, an optional ×2 / ×3 repeat tally, a chance-based "…you again" bark; a server `charmRepeated` flag). | Backlog **FB-044** (2026-10-22) |
+| 2 | The pub — the Cannibal (PUB-10/11) | The Cannibal should eat the crew member to their right **automatically** at every pub, no confirmation — you're punished for forgetting about them. | Backlog **FB-045** (2026-10-22) |
 | 3 | | | |
